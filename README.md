@@ -26,8 +26,8 @@
 - **All interfaces** — Covers Wi-Fi, Ethernet, VPN and more simultaneously
 - **Session stats** — Tracks cumulative upload/download since last reset
 - **1-hour chart** — The menu draws the last hour of total upload/download speed (one point per 10 s, about 3 KB of memory, nothing drawn while the menu is closed)
-- **Per-process speed** — While the menu is open, lists the processes using the network with their upload/download speed; sampling stops when the menu closes
-- **Lightweight** — CPU < 0.5%, Memory < 10 MB, zero dependencies
+- **Per-process speed** — While the menu is open, lists the processes using the network, download first, averaged over the last 3 samples; sampling stops when the menu closes
+- **Lightweight** — Plain AppKit, zero dependencies; about 0.5% CPU with the menu closed (measured Dec 2026)
 
 ---
 
@@ -48,12 +48,15 @@ brew install --cask eiis/tap/networkspeedbar
 ```bash
 git clone https://github.com/eiis/NetworkSpeedBar.git
 cd NetworkSpeedBar
-open NetworkSpeedBar.xcodeproj
+bash build.sh
+open build/NetworkSpeedBar.app
 ```
 
-In Xcode, select the `NetworkSpeedBar` target → **Signing & Capabilities** → choose your Apple ID team → press `⌘R`.
+`build.sh` needs only the Command Line Tools (`xcode-select --install`), not Xcode: it compiles with swiftc and produces an ad-hoc signed `build/NetworkSpeedBar.app`.
 
-> **Requirements:** macOS 13.0 Ventura or later. Xcode 15+ / Swift 5.9+ required only for building from source.
+Or use Xcode: `open NetworkSpeedBar.xcodeproj`, select the `NetworkSpeedBar` target → **Signing & Capabilities** → choose your Apple ID team → press `⌘R`.
+
+> **Requirements:** macOS 13.0 Ventura or later. Building from source needs Swift 5.9+ (Command Line Tools or Xcode 15+).
 
 ---
 
@@ -76,12 +79,15 @@ Click the speed display to open the dropdown:
 |------|-------------|
 | Session Upload / Download | Cumulative traffic since last reset |
 | Last hour | Line chart of total upload/download speed, one point per 10 s |
-| Per-process speed | The 8 fastest processes using the network, refreshed about every second (only while the menu is open) |
+| Per-process speed | The 8 fastest processes using the network, refreshed every second, download first, averaged over the last 3 samples (only while the menu is open) |
 | Refresh Interval | Current sampling frequency |
 | Speed Unit | Current unit preference |
-| Reset Statistics `R` | Clear session counters |
-| Preferences... `,` | Open the preferences window |
-| Quit `Q` | Quit the app |
+| Reset Statistics | Clear session counters |
+| Preferences... | Open the preferences window |
+| Launch at Login | Not implemented yet (greyed out) |
+| Quit | Quit the app |
+
+Menu items have no ⌘ shortcuts.
 
 ### Preferences
 
@@ -98,7 +104,7 @@ Settings persist across launches via `UserDefaults`.
 
 Every tick, `NetworkMonitor` calls `getifaddrs` to read cumulative byte counters (`ifi_ibytes` / `ifi_obytes`) from all active, non-loopback link-layer interfaces. The delta from the previous snapshot divided by elapsed time gives the current speed in bytes/second. Session totals are tracked separately for the menu display.
 
-While the menu is open, `ProcessTrafficSampler` runs one system `nettop -P -L 0 -s 1 -x -J bytes_in,bytes_out -t external` (a sample every second, read through a pseudo-terminal so it is not held in a pipe buffer) and `NettopParser` turns the difference between consecutive samples into per-process speeds. Launching nettop is the expensive part, so it is started once per menu opening. nettop is stopped as soon as the menu closes. With a proxy such as Surge, most traffic is counted under the proxy process.
+While the menu is open, `ProcessTrafficSampler` runs one system `nettop -P -L 0 -s 1 -x -J bytes_in,bytes_out -t external` (a sample every second, read through a pseudo-terminal so it is not held in a pipe buffer) and `NettopParser` turns the difference between consecutive samples into per-process speeds. nettop's cost is in the ongoing sampling (about 142% CPU at `-s 1`, measured Dec 2026), so it runs only while the menu is open and is stopped as soon as the menu closes. It is also stopped when the app quits, including on kill or crash. With a proxy such as Surge, most traffic is counted under the proxy process.
 
 ---
 
@@ -130,8 +136,8 @@ NetworkSpeedBar/
 
 ## 🗺 Roadmap
 
-- [ ] 60-second sparkline chart in the popover
-- [ ] Per-process traffic breakdown (requires Network Extension)
+- [x] Speed chart (last hour of total speed, in the menu)
+- [x] Per-process speed (via the system nettop, no Network Extension needed)
 - [ ] Monthly data cap alerts
 - [ ] Launch at login
 

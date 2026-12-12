@@ -12,11 +12,13 @@
 - [x] 生成可直接打开的 `NetworkSpeedBar.xcodeproj`
 - [x] 在 target 中关联 `NetworkSpeedBar/Resources/Info.plist`
 - [x] 实现偏好设置窗口
-- [x] 支持刷新间隔配置：0.5s / 1s / 2s
+- [x] 支持刷新间隔配置：0.5s / 1s / 2s / 5s（默认 2s）
 - [x] 支持显示单位固定为自动 / KB/s / MB/s
 - [x] 支持接口过滤：全部 / Wi-Fi / 有线 / 指定接口
 - [x] 增加累计流量重置功能
-- [x] 菜单打开时按进程显示上传 / 下载速度（nettop，仅菜单打开时采样）
+- [x] 菜单打开时按进程显示下载 / 上传速度（nettop，仅菜单打开时采样，3 次平均）
+- [x] 不用 Xcode 编译：`build.sh`（只需 Command Line Tools）
+- [x] 入口和偏好设置窗口改成纯 AppKit，去掉 SwiftUI
 
 ## 待完成
 
