@@ -4,12 +4,14 @@ import AppKit
 /// the menu. It only draws while the menu is open (AppKit never draws a view
 /// that is not on screen), and only when a new 10-second point arrives.
 final class SpeedChartView: NSView {
-    static let size = NSSize(width: 264, height: 120)
+    /// Same width as the menu: the 264 pt process rows plus the menu's own
+    /// text margins (about 20 pt left, 14 pt right, measured with NSMenu.size).
+    static let size = NSSize(width: 298, height: 120)
 
     private var rx: [Float] = []
     private var tx: [Float] = []
 
-    private let insets = NSEdgeInsets(top: 22, left: 14, bottom: 18, right: 14)
+    private let insets = NSEdgeInsets(top: 22, left: 20, bottom: 18, right: 14)
     private let labelFont = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
 
     init() {

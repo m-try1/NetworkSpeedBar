@@ -182,6 +182,9 @@ final class StatusBarController: NSObject {
             menu.addItem(item)
         }
 
+        // No ⌘ shortcuts in this menu: NSMenu reserves a shortcut column
+        // (about 45 pt) on every row once any item has one, which left a wide
+        // blank after the speed columns and beside the chart.
         menu.addItem(.separator())
 
         let refreshIntervalItem = NSMenuItem(title: "刷新间隔: \(settings.refreshInterval.title)", action: nil, keyEquivalent: "")
@@ -194,11 +197,11 @@ final class StatusBarController: NSObject {
 
         menu.addItem(.separator())
 
-        let resetStatsItem = NSMenuItem(title: "重置统计", action: #selector(resetStatisticsFromMenu), keyEquivalent: "r")
+        let resetStatsItem = NSMenuItem(title: "重置统计", action: #selector(resetStatisticsFromMenu), keyEquivalent: "")
         resetStatsItem.target = self
         menu.addItem(resetStatsItem)
 
-        let prefsItem = NSMenuItem(title: "偏好设置...", action: #selector(showPreferences), keyEquivalent: ",")
+        let prefsItem = NSMenuItem(title: "偏好设置...", action: #selector(showPreferences), keyEquivalent: "")
         prefsItem.target = self
         menu.addItem(prefsItem)
 
@@ -210,7 +213,7 @@ final class StatusBarController: NSObject {
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "")
         quitItem.target = self
         menu.addItem(quitItem)
     }
