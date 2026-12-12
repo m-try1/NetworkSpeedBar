@@ -12,9 +12,42 @@ final class StatusBarController: NSObject {
     private var totalRxBytes: UInt64 = 0
     private var totalTxBytes: UInt64 = 0
 
+    // Last hour of total speed: fed from the samples above, drawn only
+    // while the menu is open.
+    private let speedHistory = SpeedHistory()
+    private var historyFedRxBytes: UInt64 = 0
+    private var historyFedTxBytes: UInt64 = 0
+    private lazy var chartView = SpeedChartView()
+    private lazy var chartItem: NSMenuItem = {
+        let item = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        item.view = self.chartView
+        return item
+    }()
+
+    // Per-process speed: sampled only while the menu is open.
+    private static let maxProcessRows = 8
+    private let processSampler = ProcessTrafficSampler()
+    /// Average of the last 3 one-second samples, so rows don't jump.
+    private var processAverager = ProcessTrafficAverager(windowSize: 3)
+    private var isMenuOpen = false
+    private var processNameCache: [Int32: String] = [:]
+    private let uploadTotalItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let downloadTotalItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let processHeaderItem = NSMenuItem(title: "进程网速", action: nil, keyEquivalent: "")
+    private let processStatusItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private lazy var processRowItems: [NSMenuItem] = (0..<StatusBarController.maxProcessRows).map { _ in
+        let item = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        item.isHidden = true
+        return item
+    }
+
     override init() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
+        processSampler.onUpdate = { [weak self] traffic in
+            self?.showProcessTraffic(traffic)
+        }
         configureStatusItem()
         bindSettings()
         updateSpeed()
@@ -39,9 +72,13 @@ final class StatusBarController: NSObject {
 
     private func startMonitoring() {
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: settings.refreshInterval.timeInterval, repeats: true) { [weak self] _ in
+        let interval = settings.refreshInterval.timeInterval
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             self?.updateSpeed()
         }
+        // Let macOS batch the wake-ups; the speed divides by the real elapsed
+        // time, so a late tick still shows the right per-second value.
+        timer?.tolerance = interval * 0.1
         if let timer {
             RunLoop.main.add(timer, forMode: .common)
         }
@@ -73,6 +110,28 @@ final class StatusBarController: NSObject {
         let uploadText = SpeedFormatter.formatSpeed(speed.txBytesPerSecond, preference: settings.displayUnit)
         let downloadText = SpeedFormatter.formatSpeed(speed.rxBytesPerSecond, preference: settings.displayUnit)
         updateStatusLabels(uploadText: uploadText, downloadText: downloadText)
+        feedHistory(rxTotal: speed.totalRxBytes, txTotal: speed.totalTxBytes)
+        if isMenuOpen {
+            updateTotalItems()
+        }
+    }
+
+    private func feedHistory(rxTotal: UInt64, txTotal: UInt64) {
+        // The session totals drop to 0 on "重置统计"; count from 0 then.
+        let rxDelta = rxTotal >= historyFedRxBytes ? rxTotal - historyFedRxBytes : rxTotal
+        let txDelta = txTotal >= historyFedTxBytes ? txTotal - historyFedTxBytes : txTotal
+        historyFedRxBytes = rxTotal
+        historyFedTxBytes = txTotal
+
+        let newPoint = speedHistory.add(rxBytes: rxDelta, txBytes: txDelta)
+        if newPoint, isMenuOpen {
+            refreshChart()
+        }
+    }
+
+    private func refreshChart() {
+        let points = speedHistory.points()
+        chartView.update(rx: points.rx, tx: points.tx)
     }
 
     private func updateStatusLabels(uploadText: String, downloadText: String) {
@@ -94,17 +153,38 @@ final class StatusBarController: NSObject {
         ])
     }
 
-    private func rebuildMenu() {
-        let menu = NSMenu()
+    /// Fills the menu that is about to open in place. (Replacing
+    /// `statusItem.menu` here would show the old menu and drop the delegate.)
+    private func rebuildMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
 
-        let uploadItem = NSMenuItem(title: "本次上传: \(SpeedFormatter.formatBytes(totalTxBytes))", action: nil, keyEquivalent: "")
-        uploadItem.isEnabled = false
-        menu.addItem(uploadItem)
+        uploadTotalItem.isEnabled = false
+        downloadTotalItem.isEnabled = false
+        updateTotalItems()
+        menu.addItem(uploadTotalItem)
+        menu.addItem(downloadTotalItem)
 
-        let downloadItem = NSMenuItem(title: "本次下载: \(SpeedFormatter.formatBytes(totalRxBytes))", action: nil, keyEquivalent: "")
-        downloadItem.isEnabled = false
-        menu.addItem(downloadItem)
+        menu.addItem(.separator())
 
+        refreshChart()
+        menu.addItem(chartItem)
+
+        menu.addItem(.separator())
+
+        processHeaderItem.isEnabled = false
+        menu.addItem(processHeaderItem)
+        processStatusItem.isEnabled = false
+        processStatusItem.title = "统计中…"
+        processStatusItem.isHidden = false
+        menu.addItem(processStatusItem)
+        for item in processRowItems {
+            item.isHidden = true
+            menu.addItem(item)
+        }
+
+        // No ⌘ shortcuts in this menu: NSMenu reserves a shortcut column
+        // (about 45 pt) on every row once any item has one, which left a wide
+        // blank after the speed columns and beside the chart.
         menu.addItem(.separator())
 
         let refreshIntervalItem = NSMenuItem(title: "刷新间隔: \(settings.refreshInterval.title)", action: nil, keyEquivalent: "")
@@ -117,11 +197,11 @@ final class StatusBarController: NSObject {
 
         menu.addItem(.separator())
 
-        let resetStatsItem = NSMenuItem(title: "重置统计", action: #selector(resetStatisticsFromMenu), keyEquivalent: "r")
+        let resetStatsItem = NSMenuItem(title: "重置统计", action: #selector(resetStatisticsFromMenu), keyEquivalent: "")
         resetStatsItem.target = self
         menu.addItem(resetStatsItem)
 
-        let prefsItem = NSMenuItem(title: "偏好设置...", action: #selector(showPreferences), keyEquivalent: ",")
+        let prefsItem = NSMenuItem(title: "偏好设置...", action: #selector(showPreferences), keyEquivalent: "")
         prefsItem.target = self
         menu.addItem(prefsItem)
 
@@ -133,11 +213,103 @@ final class StatusBarController: NSObject {
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "")
         quitItem.target = self
         menu.addItem(quitItem)
+    }
 
-        statusItem.menu = menu
+    private func updateTotalItems() {
+        uploadTotalItem.title = "本次上传: \(SpeedFormatter.formatBytes(totalTxBytes))"
+        downloadTotalItem.title = "本次下载: \(SpeedFormatter.formatBytes(totalRxBytes))"
+    }
+
+    private func showProcessTraffic(_ traffic: [ProcessTraffic]?) {
+        guard isMenuOpen else { return }
+
+        guard let sample = traffic else {
+            processAverager.reset()
+            processStatusItem.title = "无法读取进程网速"
+            processStatusItem.isHidden = false
+            processRowItems.forEach { $0.isHidden = true }
+            return
+        }
+
+        let averaged = processAverager.add(sample)
+        let rows = averaged.prefix(StatusBarController.maxProcessRows)
+        processStatusItem.title = "暂无进程在用网"
+        processStatusItem.isHidden = !rows.isEmpty
+
+        for (index, item) in processRowItems.enumerated() {
+            guard index < rows.count else {
+                item.isHidden = true
+                continue
+            }
+            let entry = rows[rows.startIndex + index]
+            item.attributedTitle = processRowTitle(
+                name: displayName(for: entry),
+                download: SpeedFormatter.formatSpeed(entry.rxBytesPerSecond),
+                upload: SpeedFormatter.formatSpeed(entry.txBytesPerSecond)
+            )
+            item.isHidden = false
+        }
+    }
+
+    /// nettop shortens names (for example "Google Chrome H"), so prefer the
+    /// app's own name when the pid belongs to a running app.
+    private func displayName(for entry: ProcessTraffic) -> String {
+        if let cached = processNameCache[entry.pid] {
+            return cached
+        }
+        var name = entry.name
+        if let app = NSRunningApplication(processIdentifier: entry.pid),
+           let localizedName = app.localizedName, !localizedName.isEmpty {
+            name = localizedName
+        }
+        name = truncated(name, toWidth: Self.processNameWidth)
+        processNameCache[entry.pid] = name
+        return name
+    }
+
+    /// Keeps long (or CJK) names left of the speed columns.
+    private func truncated(_ name: String, toWidth maxWidth: CGFloat) -> String {
+        let attributes: [NSAttributedString.Key: Any] = [.font: Self.processRowFont]
+        guard (name as NSString).size(withAttributes: attributes).width > maxWidth else { return name }
+        var shortened = name
+        while !shortened.isEmpty,
+              ((shortened + "…") as NSString).size(withAttributes: attributes).width > maxWidth {
+            shortened.removeLast()
+        }
+        return shortened + "…"
+    }
+
+    private static let processRowFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+    /// Speeds use the smaller size so the name gets the room.
+    private static let processSpeedFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+
+    // Row layout (pt), total width 264 like the chart:
+    // name 0...110 | 4 gap | download right-aligned at 188 | 4 gap | upload right-aligned at 264.
+    // Each speed column fits "↓ 99.99 MB/s" (about 73 pt at the small size).
+    private static let processNameWidth: CGFloat = 110
+    private static let downloadColumnRight: CGFloat = 188
+    private static let uploadColumnRight: CGFloat = 264
+
+    private func processRowTitle(name: String, download: String, upload: String) -> NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.tabStops = [
+            NSTextTab(textAlignment: .right, location: Self.downloadColumnRight),
+            NSTextTab(textAlignment: .right, location: Self.uploadColumnRight)
+        ]
+        let title = NSMutableAttributedString(string: name, attributes: [
+            .font: Self.processRowFont,
+            .foregroundColor: NSColor.labelColor,
+            .paragraphStyle: paragraph
+        ])
+        title.append(NSAttributedString(string: "\t↓ \(download)\t↑ \(upload)", attributes: [
+            .font: Self.processSpeedFont,
+            .foregroundColor: NSColor.labelColor,
+            .paragraphStyle: paragraph
+        ]))
+        return title
     }
 
     @objc
@@ -159,6 +331,11 @@ final class StatusBarController: NSObject {
     @objc
     private func toggleLaunchAtLogin() {}
 
+    /// Stops the per-process sampler (and its nettop) before the app exits.
+    func stopSampling() {
+        processSampler.stopNow()
+    }
+
     @objc
     private func quit() {
         NSApplication.shared.terminate(nil)
@@ -174,6 +351,15 @@ final class StatusBarController: NSObject {
 
 extension StatusBarController: NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
-        rebuildMenu()
+        isMenuOpen = true
+        processAverager.reset()
+        rebuildMenu(menu)
+        processSampler.start()
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        isMenuOpen = false
+        processSampler.stop()
+        processNameCache.removeAll()
     }
 }
