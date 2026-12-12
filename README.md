@@ -121,8 +121,7 @@ NetworkSpeedBar/
 │   ├── SpeedChartView.swift           # The 1-hour chart in the menu
 │   └── StatusBarController.swift      # NSStatusItem, menu, Combine bindings
 ├── Settings/
-│   ├── PreferencesView.swift
-│   └── PreferencesWindowController.swift
+│   └── PreferencesWindowController.swift  # AppKit preferences window
 └── Resources/
     └── Info.plist                     # LSUIElement = YES (no Dock icon)
 ```

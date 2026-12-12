@@ -121,8 +121,7 @@ NetworkSpeedBar/
 │   ├── SpeedChartView.swift           # 菜单里的 1 小时折线图
 │   └── StatusBarController.swift      # NSStatusItem、菜单、Combine 绑定
 ├── Settings/
-│   ├── PreferencesView.swift
-│   └── PreferencesWindowController.swift
+│   └── PreferencesWindowController.swift  # AppKit 偏好设置窗口
 └── Resources/
     └── Info.plist                     # LSUIElement = YES（隐藏 Dock 图标）
 ```
