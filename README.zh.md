@@ -20,7 +20,7 @@
 
 ## ✨ 功能特性
 
-- **实时速率** — 上传和下载速率每秒更新
+- **实时速率** — 上传和下载速率，默认每 5 秒刷新（可选 0.5–5 秒）
 - **常驻菜单栏** — 无 Dock 图标，无窗口，始终可见
 - **智能单位** — 自动选择最合适的显示单位：`B/s` → `KB/s` → `MB/s` → `GB/s`
 - **全接口统计** — 同时覆盖 Wi-Fi、有线、VPN 等所有活跃网络接口
@@ -87,7 +87,7 @@ open NetworkSpeedBar.xcodeproj
 
 | 设置项 | 可选值 | 默认值 |
 |--------|--------|--------|
-| 刷新间隔 | 0.5 秒 / 1 秒 / 2 秒 | 1 秒 |
+| 刷新间隔 | 0.5 秒 / 1 秒 / 2 秒 / 5 秒 | 5 秒 |
 | 显示单位 | 自动 / 固定 KB/s / 固定 MB/s | 自动 |
 
 设置通过 `UserDefaults` 自动持久化，重启后保留。
@@ -98,7 +98,7 @@ open NetworkSpeedBar.xcodeproj
 
 每次刷新，`NetworkMonitor` 通过 `getifaddrs` 读取所有活跃非回环网络接口的累计字节数（`ifi_ibytes` / `ifi_obytes`），与上次快照做差值并除以时间间隔，得到当前速率。本次累计流量单独维护，用于菜单显示。
 
-菜单打开时，`ProcessTrafficSampler` 反复运行系统自带的 `nettop -P -L 2 -s 1 -x -J bytes_in,bytes_out -t external`（每次取间隔 1 秒的两次采样后退出），由 `NettopParser` 算出每个进程两次采样之差，得到各进程速度；菜单关闭后立即结束 nettop，不再采样。用了代理（如 Surge）时，大部分流量会记在代理进程名下。
+菜单打开时，`ProcessTrafficSampler` 启动一个系统自带的 `nettop -P -L 0 -s 1 -x -J bytes_in,bytes_out -t external`（每秒输出一次，经伪终端读取，避免卡在管道缓冲里），由 `NettopParser` 算出每个进程相邻两次采样之差，得到各进程速度。启动 nettop 本身最耗 CPU，所以每次打开菜单只启动一次；菜单关闭后立即结束 nettop，不再采样。用了代理（如 Surge）时，大部分流量会记在代理进程名下。
 
 ---
 

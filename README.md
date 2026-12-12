@@ -20,7 +20,7 @@
 
 ## ✨ Features
 
-- **Real-time speed** — Upload and download rates updated every second
+- **Real-time speed** — Upload and download rates, refreshed every 5 s by default (0.5–5 s)
 - **Always visible** — Lives in the menu bar, no Dock icon, no windows
 - **Smart units** — Auto-selects the most readable unit: `B/s` → `KB/s` → `MB/s` → `GB/s`
 - **All interfaces** — Covers Wi-Fi, Ethernet, VPN and more simultaneously
@@ -87,7 +87,7 @@ Click the speed display to open the dropdown:
 
 | Setting | Options | Default |
 |---------|---------|---------|
-| Refresh interval | 0.5s / 1s / 2s | 1s |
+| Refresh interval | 0.5s / 1s / 2s / 5s | 5s |
 | Speed unit | Auto / Fixed KB/s / Fixed MB/s | Auto |
 
 Settings persist across launches via `UserDefaults`.
@@ -98,7 +98,7 @@ Settings persist across launches via `UserDefaults`.
 
 Every tick, `NetworkMonitor` calls `getifaddrs` to read cumulative byte counters (`ifi_ibytes` / `ifi_obytes`) from all active, non-loopback link-layer interfaces. The delta from the previous snapshot divided by elapsed time gives the current speed in bytes/second. Session totals are tracked separately for the menu display.
 
-While the menu is open, `ProcessTrafficSampler` repeatedly runs the system `nettop -P -L 2 -s 1 -x -J bytes_in,bytes_out -t external` (two samples one second apart, then it exits) and `NettopParser` turns the difference into per-process speeds. nettop is stopped as soon as the menu closes. With a proxy such as Surge, most traffic is counted under the proxy process.
+While the menu is open, `ProcessTrafficSampler` runs one system `nettop -P -L 0 -s 1 -x -J bytes_in,bytes_out -t external` (a sample every second, read through a pseudo-terminal so it is not held in a pipe buffer) and `NettopParser` turns the difference between consecutive samples into per-process speeds. Launching nettop is the expensive part, so it is started once per menu opening. nettop is stopped as soon as the menu closes. With a proxy such as Surge, most traffic is counted under the proxy process.
 
 ---
 

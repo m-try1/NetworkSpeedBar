@@ -70,9 +70,13 @@ final class StatusBarController: NSObject {
 
     private func startMonitoring() {
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: settings.refreshInterval.timeInterval, repeats: true) { [weak self] _ in
+        let interval = settings.refreshInterval.timeInterval
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             self?.updateSpeed()
         }
+        // Let macOS batch the wake-ups; the speed divides by the real elapsed
+        // time, so a late tick still shows the right per-second value.
+        timer?.tolerance = interval * 0.1
         if let timer {
             RunLoop.main.add(timer, forMode: .common)
         }

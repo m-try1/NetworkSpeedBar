@@ -5,6 +5,7 @@ enum RefreshIntervalOption: String, CaseIterable, Identifiable {
     case halfSecond = "0.5"
     case oneSecond = "1.0"
     case twoSeconds = "2.0"
+    case fiveSeconds = "5.0"
 
     var id: String { rawValue }
 
@@ -16,6 +17,8 @@ enum RefreshIntervalOption: String, CaseIterable, Identifiable {
             return 1.0
         case .twoSeconds:
             return 2.0
+        case .fiveSeconds:
+            return 5.0
         }
     }
 
@@ -27,6 +30,8 @@ enum RefreshIntervalOption: String, CaseIterable, Identifiable {
             return "1 秒"
         case .twoSeconds:
             return "2 秒"
+        case .fiveSeconds:
+            return "5 秒"
         }
     }
 }
@@ -71,7 +76,7 @@ final class AppSettings: ObservableObject {
         self.defaults = defaults
         refreshInterval = RefreshIntervalOption(
             rawValue: defaults.string(forKey: Keys.refreshInterval) ?? ""
-        ) ?? .oneSecond
+        ) ?? .fiveSeconds
         displayUnit = DisplayUnitPreference(
             rawValue: defaults.string(forKey: Keys.displayUnit) ?? ""
         ) ?? .automatic

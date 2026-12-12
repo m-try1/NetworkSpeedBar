@@ -153,3 +153,59 @@ enum NettopParser {
         now >= before ? now - before : 0
     }
 }
+
+/// Incremental parser for a long-running `nettop -L 0` stream.
+///
+/// Feed it raw text as it arrives. A sample is complete when the next
+/// header (or a repeated pid) shows up, or when the caller sees the stream go
+/// quiet and calls `finishSample()`; nettop writes each sample in one burst.
+struct NettopStreamParser {
+    private var partialLine = ""
+    private var current: [NettopParser.Row] = []
+    private var seenPids = Set<Int32>()
+    private var bytesOutFirst = false
+
+    /// Returns the samples completed by this chunk.
+    mutating func feed(_ text: String) -> [[NettopParser.Row]] {
+        partialLine += text
+        var completed: [[NettopParser.Row]] = []
+
+        // Keep the last, possibly unfinished line for the next chunk.
+        guard let lastBreak = partialLine.lastIndex(where: { $0.isNewline }) else {
+            if partialLine.count > 64 * 1024 { partialLine = "" } // never grow without bound
+            return completed
+        }
+        let ready = partialLine[..<lastBreak]
+        partialLine = String(partialLine[partialLine.index(after: lastBreak)...])
+
+        for rawLine in ready.split(whereSeparator: { $0.isNewline }) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty { continue }
+            if line.hasPrefix("time,") {
+                if let sample = finishSample() { completed.append(sample) }
+                let columns = line.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+                if let inIndex = columns.firstIndex(of: "bytes_in"),
+                   let outIndex = columns.firstIndex(of: "bytes_out") {
+                    bytesOutFirst = outIndex < inIndex
+                }
+                continue
+            }
+            guard let row = NettopParser.parseRow(line, bytesOutFirst: bytesOutFirst) else { continue }
+            if seenPids.contains(row.pid), let sample = finishSample() {
+                completed.append(sample)
+            }
+            seenPids.insert(row.pid)
+            current.append(row)
+        }
+        return completed
+    }
+
+    /// Closes the sample in progress, if it has any rows.
+    mutating func finishSample() -> [NettopParser.Row]? {
+        defer {
+            current = []
+            seenPids = []
+        }
+        return current.isEmpty ? nil : current
+    }
+}
