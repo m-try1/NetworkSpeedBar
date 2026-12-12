@@ -262,7 +262,7 @@ final class StatusBarController: NSObject {
            let localizedName = app.localizedName, !localizedName.isEmpty {
             name = localizedName
         }
-        name = truncated(name, toWidth: 170)
+        name = truncated(name, toWidth: 78)
         processNameCache[entry.pid] = name
         return name
     }
@@ -284,8 +284,8 @@ final class StatusBarController: NSObject {
     private func processRowTitle(name: String, download: String, upload: String) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
         paragraph.tabStops = [
-            NSTextTab(textAlignment: .right, location: 270),
-            NSTextTab(textAlignment: .right, location: 370)
+            NSTextTab(textAlignment: .right, location: 176),
+            NSTextTab(textAlignment: .right, location: 264)
         ]
         return NSAttributedString(string: "  \(name)\t↓ \(download)\t↑ \(upload)", attributes: [
             .font: Self.processRowFont,

@@ -4,7 +4,7 @@ import AppKit
 /// the menu. It only draws while the menu is open (AppKit never draws a view
 /// that is not on screen), and only when a new 10-second point arrives.
 final class SpeedChartView: NSView {
-    static let size = NSSize(width: 380, height: 120)
+    static let size = NSSize(width: 264, height: 120)
 
     private var rx: [Float] = []
     private var tx: [Float] = []
