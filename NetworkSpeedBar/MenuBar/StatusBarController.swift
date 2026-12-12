@@ -174,7 +174,7 @@ final class StatusBarController: NSObject {
         processHeaderItem.isEnabled = false
         menu.addItem(processHeaderItem)
         processStatusItem.isEnabled = false
-        processStatusItem.title = "  统计中…"
+        processStatusItem.title = "统计中…"
         processStatusItem.isHidden = false
         menu.addItem(processStatusItem)
         for item in processRowItems {
@@ -225,7 +225,7 @@ final class StatusBarController: NSObject {
 
         guard let sample = traffic else {
             processAverager.reset()
-            processStatusItem.title = "  无法读取进程网速"
+            processStatusItem.title = "无法读取进程网速"
             processStatusItem.isHidden = false
             processRowItems.forEach { $0.isHidden = true }
             return
@@ -233,7 +233,7 @@ final class StatusBarController: NSObject {
 
         let averaged = processAverager.add(sample)
         let rows = averaged.prefix(StatusBarController.maxProcessRows)
-        processStatusItem.title = "  暂无进程在用网"
+        processStatusItem.title = "暂无进程在用网"
         processStatusItem.isHidden = !rows.isEmpty
 
         for (index, item) in processRowItems.enumerated() {
@@ -262,7 +262,7 @@ final class StatusBarController: NSObject {
            let localizedName = app.localizedName, !localizedName.isEmpty {
             name = localizedName
         }
-        name = truncated(name, toWidth: 78)
+        name = truncated(name, toWidth: Self.processNameWidth)
         processNameCache[entry.pid] = name
         return name
     }
@@ -280,18 +280,33 @@ final class StatusBarController: NSObject {
     }
 
     private static let processRowFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+    /// Speeds use the smaller size so the name gets the room.
+    private static let processSpeedFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+
+    // Row layout (pt), total width 264 like the chart:
+    // name 0...110 | 4 gap | download right-aligned at 188 | 4 gap | upload right-aligned at 264.
+    // Each speed column fits "↓ 99.99 MB/s" (about 73 pt at the small size).
+    private static let processNameWidth: CGFloat = 110
+    private static let downloadColumnRight: CGFloat = 188
+    private static let uploadColumnRight: CGFloat = 264
 
     private func processRowTitle(name: String, download: String, upload: String) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
         paragraph.tabStops = [
-            NSTextTab(textAlignment: .right, location: 176),
-            NSTextTab(textAlignment: .right, location: 264)
+            NSTextTab(textAlignment: .right, location: Self.downloadColumnRight),
+            NSTextTab(textAlignment: .right, location: Self.uploadColumnRight)
         ]
-        return NSAttributedString(string: "  \(name)\t↓ \(download)\t↑ \(upload)", attributes: [
+        let title = NSMutableAttributedString(string: name, attributes: [
             .font: Self.processRowFont,
             .foregroundColor: NSColor.labelColor,
             .paragraphStyle: paragraph
         ])
+        title.append(NSAttributedString(string: "\t↓ \(download)\t↑ \(upload)", attributes: [
+            .font: Self.processSpeedFont,
+            .foregroundColor: NSColor.labelColor,
+            .paragraphStyle: paragraph
+        ]))
+        return title
     }
 
     @objc
