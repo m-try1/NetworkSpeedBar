@@ -25,6 +25,7 @@
 - **智能单位** — 自动选择最合适的显示单位：`B/s` → `KB/s` → `MB/s` → `GB/s`
 - **全接口统计** — 同时覆盖 Wi-Fi、有线、VPN 等所有活跃网络接口
 - **本次流量** — 记录本次运行的累计上传/下载量，支持手动重置
+- **按进程网速** — 打开菜单时列出正在用网的进程及各自的上传/下载速度；菜单关闭即停止统计
 - **极致轻量** — CPU < 0.5%，内存 < 10 MB，零第三方依赖
 
 ---
@@ -73,6 +74,7 @@ open NetworkSpeedBar.xcodeproj
 | 菜单项 | 说明 |
 |--------|------|
 | 本次上传 / 本次下载 | 本次运行的累计流量 |
+| 进程网速 | 最快的 8 个正在用网的进程，约每秒刷新（仅菜单打开时统计） |
 | 刷新间隔 | 当前采样频率 |
 | 显示单位 | 当前单位偏好 |
 | 重置统计 `R` | 清零本次累计流量 |
@@ -94,6 +96,8 @@ open NetworkSpeedBar.xcodeproj
 
 每次刷新，`NetworkMonitor` 通过 `getifaddrs` 读取所有活跃非回环网络接口的累计字节数（`ifi_ibytes` / `ifi_obytes`），与上次快照做差值并除以时间间隔，得到当前速率。本次累计流量单独维护，用于菜单显示。
 
+菜单打开时，`ProcessTrafficSampler` 反复运行系统自带的 `nettop -P -L 2 -s 1 -x -J bytes_in,bytes_out -t external`（每次取间隔 1 秒的两次采样后退出），由 `NettopParser` 算出每个进程两次采样之差，得到各进程速度；菜单关闭后立即结束 nettop，不再采样。用了代理（如 Surge）时，大部分流量会记在代理进程名下。
+
 ---
 
 ## 📁 项目结构
@@ -104,6 +108,8 @@ NetworkSpeedBar/
 ├── NetworkSpeedBarApp.swift
 ├── Core/
 │   ├── NetworkMonitor.swift            # getifaddrs 采样，速率差值计算
+│   ├── ProcessTrafficSampler.swift    # 菜单打开时运行 nettop 采样各进程
+│   ├── NettopParser.swift             # 解析 nettop CSV，计算各进程速度
 │   └── SpeedFormatter.swift           # 字节/速率格式化
 ├── Model/
 │   ├── SpeedSnapshot.swift            # 采样快照结构体

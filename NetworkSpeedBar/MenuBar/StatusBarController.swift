@@ -12,9 +12,28 @@ final class StatusBarController: NSObject {
     private var totalRxBytes: UInt64 = 0
     private var totalTxBytes: UInt64 = 0
 
+    // Per-process speed: sampled only while the menu is open.
+    private static let maxProcessRows = 8
+    private let processSampler = ProcessTrafficSampler()
+    private var isMenuOpen = false
+    private var processNameCache: [Int32: String] = [:]
+    private let uploadTotalItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let downloadTotalItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let processHeaderItem = NSMenuItem(title: "进程网速", action: nil, keyEquivalent: "")
+    private let processStatusItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private lazy var processRowItems: [NSMenuItem] = (0..<StatusBarController.maxProcessRows).map { _ in
+        let item = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        item.isHidden = true
+        return item
+    }
+
     override init() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
+        processSampler.onUpdate = { [weak self] traffic in
+            self?.showProcessTraffic(traffic)
+        }
         configureStatusItem()
         bindSettings()
         updateSpeed()
@@ -73,6 +92,9 @@ final class StatusBarController: NSObject {
         let uploadText = SpeedFormatter.formatSpeed(speed.txBytesPerSecond, preference: settings.displayUnit)
         let downloadText = SpeedFormatter.formatSpeed(speed.rxBytesPerSecond, preference: settings.displayUnit)
         updateStatusLabels(uploadText: uploadText, downloadText: downloadText)
+        if isMenuOpen {
+            updateTotalItems()
+        }
     }
 
     private func updateStatusLabels(uploadText: String, downloadText: String) {
@@ -94,16 +116,29 @@ final class StatusBarController: NSObject {
         ])
     }
 
-    private func rebuildMenu() {
-        let menu = NSMenu()
+    /// Fills the menu that is about to open in place. (Replacing
+    /// `statusItem.menu` here would show the old menu and drop the delegate.)
+    private func rebuildMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
 
-        let uploadItem = NSMenuItem(title: "本次上传: \(SpeedFormatter.formatBytes(totalTxBytes))", action: nil, keyEquivalent: "")
-        uploadItem.isEnabled = false
-        menu.addItem(uploadItem)
+        uploadTotalItem.isEnabled = false
+        downloadTotalItem.isEnabled = false
+        updateTotalItems()
+        menu.addItem(uploadTotalItem)
+        menu.addItem(downloadTotalItem)
 
-        let downloadItem = NSMenuItem(title: "本次下载: \(SpeedFormatter.formatBytes(totalRxBytes))", action: nil, keyEquivalent: "")
-        downloadItem.isEnabled = false
-        menu.addItem(downloadItem)
+        menu.addItem(.separator())
+
+        processHeaderItem.isEnabled = false
+        menu.addItem(processHeaderItem)
+        processStatusItem.isEnabled = false
+        processStatusItem.title = "  统计中…"
+        processStatusItem.isHidden = false
+        menu.addItem(processStatusItem)
+        for item in processRowItems {
+            item.isHidden = true
+            menu.addItem(item)
+        }
 
         menu.addItem(.separator())
 
@@ -136,8 +171,83 @@ final class StatusBarController: NSObject {
         let quitItem = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
+    }
 
-        statusItem.menu = menu
+    private func updateTotalItems() {
+        uploadTotalItem.title = "本次上传: \(SpeedFormatter.formatBytes(totalTxBytes))"
+        downloadTotalItem.title = "本次下载: \(SpeedFormatter.formatBytes(totalRxBytes))"
+    }
+
+    private func showProcessTraffic(_ traffic: [ProcessTraffic]?) {
+        guard isMenuOpen else { return }
+
+        guard let traffic else {
+            processStatusItem.title = "  无法读取进程网速"
+            processStatusItem.isHidden = false
+            processRowItems.forEach { $0.isHidden = true }
+            return
+        }
+
+        let rows = traffic.prefix(StatusBarController.maxProcessRows)
+        processStatusItem.title = "  暂无进程在用网"
+        processStatusItem.isHidden = !rows.isEmpty
+
+        for (index, item) in processRowItems.enumerated() {
+            guard index < rows.count else {
+                item.isHidden = true
+                continue
+            }
+            let entry = rows[rows.startIndex + index]
+            item.attributedTitle = processRowTitle(
+                name: displayName(for: entry),
+                upload: SpeedFormatter.formatSpeed(entry.txBytesPerSecond),
+                download: SpeedFormatter.formatSpeed(entry.rxBytesPerSecond)
+            )
+            item.isHidden = false
+        }
+    }
+
+    /// nettop shortens names (for example "Google Chrome H"), so prefer the
+    /// app's own name when the pid belongs to a running app.
+    private func displayName(for entry: ProcessTraffic) -> String {
+        if let cached = processNameCache[entry.pid] {
+            return cached
+        }
+        var name = entry.name
+        if let app = NSRunningApplication(processIdentifier: entry.pid),
+           let localizedName = app.localizedName, !localizedName.isEmpty {
+            name = localizedName
+        }
+        name = truncated(name, toWidth: 170)
+        processNameCache[entry.pid] = name
+        return name
+    }
+
+    /// Keeps long (or CJK) names left of the speed columns.
+    private func truncated(_ name: String, toWidth maxWidth: CGFloat) -> String {
+        let attributes: [NSAttributedString.Key: Any] = [.font: Self.processRowFont]
+        guard (name as NSString).size(withAttributes: attributes).width > maxWidth else { return name }
+        var shortened = name
+        while !shortened.isEmpty,
+              ((shortened + "…") as NSString).size(withAttributes: attributes).width > maxWidth {
+            shortened.removeLast()
+        }
+        return shortened + "…"
+    }
+
+    private static let processRowFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+
+    private func processRowTitle(name: String, upload: String, download: String) -> NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.tabStops = [
+            NSTextTab(textAlignment: .right, location: 270),
+            NSTextTab(textAlignment: .right, location: 370)
+        ]
+        return NSAttributedString(string: "  \(name)\t↑ \(upload)\t↓ \(download)", attributes: [
+            .font: Self.processRowFont,
+            .foregroundColor: NSColor.labelColor,
+            .paragraphStyle: paragraph
+        ])
     }
 
     @objc
@@ -174,6 +284,14 @@ final class StatusBarController: NSObject {
 
 extension StatusBarController: NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
-        rebuildMenu()
+        isMenuOpen = true
+        rebuildMenu(menu)
+        processSampler.start()
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        isMenuOpen = false
+        processSampler.stop()
+        processNameCache.removeAll()
     }
 }

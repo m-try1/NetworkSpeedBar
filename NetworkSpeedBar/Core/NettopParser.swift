@@ -1,0 +1,155 @@
+import Foundation
+
+/// Network speed of one process over the last sampling interval.
+struct ProcessTraffic: Equatable {
+    let pid: Int32
+    let name: String
+    let rxBytesPerSecond: UInt64
+    let txBytesPerSecond: UInt64
+
+    var totalBytesPerSecond: UInt64 { rxBytesPerSecond &+ txBytesPerSecond }
+}
+
+/// Parses the CSV that `nettop -P -L <n> -x -J bytes_in,bytes_out` prints.
+///
+/// Expected shape (one header per sample, a trailing comma on every line):
+///
+///     time,,bytes_in,bytes_out,
+///     08:40:01.123456,Google Chrome H.1234,5678,910,
+///
+/// The second column is "<process name>.<pid>"; the name itself may contain
+/// dots, spaces or even commas, so the numbers are read from the end.
+enum NettopParser {
+    struct Row: Equatable {
+        let secondsOfDay: TimeInterval?
+        let pid: Int32
+        let name: String
+        let bytesIn: UInt64
+        let bytesOut: UInt64
+    }
+
+    /// Splits the output into samples. A sample starts at a header line, or
+    /// when a pid shows up a second time (in case nettop prints the header
+    /// only once).
+    static func parseSamples(_ text: String) -> [[Row]] {
+        var samples: [[Row]] = []
+        var current: [Row] = []
+        var seenPids = Set<Int32>()
+        var bytesOutFirst = false
+
+        func flush() {
+            if !current.isEmpty {
+                samples.append(current)
+            }
+            current = []
+            seenPids = []
+        }
+
+        for rawLine in text.split(whereSeparator: { $0.isNewline }) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty { continue }
+            if line.hasPrefix("time,") {
+                flush()
+                let columns = line.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+                if let inIndex = columns.firstIndex(of: "bytes_in"),
+                   let outIndex = columns.firstIndex(of: "bytes_out") {
+                    bytesOutFirst = outIndex < inIndex
+                }
+                continue
+            }
+            guard let row = parseRow(line, bytesOutFirst: bytesOutFirst) else { continue }
+            if seenPids.contains(row.pid) {
+                flush()
+            }
+            seenPids.insert(row.pid)
+            current.append(row)
+        }
+        flush()
+        return samples
+    }
+
+    static func parseRow(_ line: String, bytesOutFirst: Bool = false) -> Row? {
+        var fields = line.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+        while let last = fields.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
+            fields.removeLast()
+        }
+        guard fields.count >= 4 else { return nil }
+
+        let count = fields.count
+        guard
+            let last = UInt64(fields[count - 1].trimmingCharacters(in: .whitespaces)),
+            let secondLast = UInt64(fields[count - 2].trimmingCharacters(in: .whitespaces))
+        else { return nil }
+        let bytesIn = bytesOutFirst ? last : secondLast
+        let bytesOut = bytesOutFirst ? secondLast : last
+
+        let nameAndPid = fields[1..<(count - 2)].joined(separator: ",")
+        guard let dot = nameAndPid.lastIndex(of: ".") else { return nil }
+        let pidText = nameAndPid[nameAndPid.index(after: dot)...]
+        guard !pidText.isEmpty, pidText.allSatisfy({ $0.isASCII && $0.isNumber }),
+              let pid = Int32(pidText) else { return nil }
+        let name = String(nameAndPid[..<dot]).trimmingCharacters(in: .whitespaces)
+
+        return Row(
+            secondsOfDay: parseTime(fields[0]),
+            pid: pid,
+            name: name.isEmpty ? "pid \(pid)" : name,
+            bytesIn: bytesIn,
+            bytesOut: bytesOut
+        )
+    }
+
+    /// "08:40:01.123456" -> seconds since midnight.
+    static func parseTime(_ text: String) -> TimeInterval? {
+        let parts = text.trimmingCharacters(in: .whitespaces).split(separator: ":")
+        guard parts.count == 3,
+              let hours = Double(parts[0]),
+              let minutes = Double(parts[1]),
+              let seconds = Double(parts[2]) else { return nil }
+        return hours * 3600 + minutes * 60 + seconds
+    }
+
+    /// Per-process speed between two samples of the same nettop run.
+    /// Processes with no traffic are left out; the result is sorted by
+    /// total speed, fastest first.
+    static func rates(from first: [Row], to second: [Row], fallbackInterval: TimeInterval) -> [ProcessTraffic] {
+        var interval = fallbackInterval
+        if let t1 = first.first?.secondsOfDay, let t2 = second.first?.secondsOfDay {
+            var measured = t2 - t1
+            if measured < 0 { measured += 86_400 } // crossed midnight
+            if measured > 0.2, measured < 10 { interval = measured }
+        }
+        interval = max(interval, 0.001)
+
+        var previous: [Int32: Row] = [:]
+        for row in first { previous[row.pid] = row }
+
+        var result: [ProcessTraffic] = []
+        for row in second {
+            let before = previous[row.pid]
+            // A pid missing from the first sample only has flows that started
+            // during the interval, so its whole count is new traffic.
+            let rxDelta = delta(row.bytesIn, before?.bytesIn ?? 0)
+            let txDelta = delta(row.bytesOut, before?.bytesOut ?? 0)
+            guard rxDelta > 0 || txDelta > 0 else { continue }
+            result.append(ProcessTraffic(
+                pid: row.pid,
+                name: row.name,
+                rxBytesPerSecond: UInt64(Double(rxDelta) / interval),
+                txBytesPerSecond: UInt64(Double(txDelta) / interval)
+            ))
+        }
+
+        return result.sorted {
+            if $0.totalBytesPerSecond != $1.totalBytesPerSecond {
+                return $0.totalBytesPerSecond > $1.totalBytesPerSecond
+            }
+            return $0.pid < $1.pid
+        }
+    }
+
+    /// Counters can drop when a socket closes; treat that as no traffic.
+    private static func delta(_ now: UInt64, _ before: UInt64) -> UInt64 {
+        now >= before ? now - before : 0
+    }
+}

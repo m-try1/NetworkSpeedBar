@@ -25,6 +25,7 @@
 - **Smart units** — Auto-selects the most readable unit: `B/s` → `KB/s` → `MB/s` → `GB/s`
 - **All interfaces** — Covers Wi-Fi, Ethernet, VPN and more simultaneously
 - **Session stats** — Tracks cumulative upload/download since last reset
+- **Per-process speed** — While the menu is open, lists the processes using the network with their upload/download speed; sampling stops when the menu closes
 - **Lightweight** — CPU < 0.5%, Memory < 10 MB, zero dependencies
 
 ---
@@ -73,6 +74,7 @@ Click the speed display to open the dropdown:
 | Item | Description |
 |------|-------------|
 | Session Upload / Download | Cumulative traffic since last reset |
+| Per-process speed | The 8 fastest processes using the network, refreshed about every second (only while the menu is open) |
 | Refresh Interval | Current sampling frequency |
 | Speed Unit | Current unit preference |
 | Reset Statistics `R` | Clear session counters |
@@ -94,6 +96,8 @@ Settings persist across launches via `UserDefaults`.
 
 Every tick, `NetworkMonitor` calls `getifaddrs` to read cumulative byte counters (`ifi_ibytes` / `ifi_obytes`) from all active, non-loopback link-layer interfaces. The delta from the previous snapshot divided by elapsed time gives the current speed in bytes/second. Session totals are tracked separately for the menu display.
 
+While the menu is open, `ProcessTrafficSampler` repeatedly runs the system `nettop -P -L 2 -s 1 -x -J bytes_in,bytes_out -t external` (two samples one second apart, then it exits) and `NettopParser` turns the difference into per-process speeds. nettop is stopped as soon as the menu closes. With a proxy such as Surge, most traffic is counted under the proxy process.
+
 ---
 
 ## 📁 Project Structure
@@ -104,6 +108,8 @@ NetworkSpeedBar/
 ├── NetworkSpeedBarApp.swift
 ├── Core/
 │   ├── NetworkMonitor.swift            # getifaddrs sampling, speed delta calculation
+│   ├── ProcessTrafficSampler.swift    # Runs nettop while the menu is open
+│   ├── NettopParser.swift             # Parses nettop CSV into per-process speeds
 │   └── SpeedFormatter.swift           # Byte/speed formatting
 ├── Model/
 │   ├── SpeedSnapshot.swift            # Snapshot struct for delta calculation
