@@ -224,3 +224,56 @@ struct NettopStreamParser {
         return current.isEmpty ? nil : current
     }
 }
+
+/// Moving average of the last few per-process samples, so the menu's
+/// numbers and order change smoothly instead of jumping every second.
+/// A process missing from a sample had no traffic in it and counts as 0.
+struct ProcessTrafficAverager {
+    let windowSize: Int
+    private var window: [[ProcessTraffic]] = []
+
+    init(windowSize: Int) {
+        self.windowSize = max(windowSize, 1)
+    }
+
+    mutating func reset() {
+        window = []
+    }
+
+    /// Adds one sample and returns the averages over the samples kept so
+    /// far (at most `windowSize`), sorted fastest first.
+    mutating func add(_ sample: [ProcessTraffic]) -> [ProcessTraffic] {
+        window.append(sample)
+        if window.count > windowSize {
+            window.removeFirst(window.count - windowSize)
+        }
+
+        var rx: [Int32: UInt64] = [:]
+        var tx: [Int32: UInt64] = [:]
+        var names: [Int32: String] = [:]
+        for sample in window {
+            for entry in sample {
+                rx[entry.pid, default: 0] &+= entry.rxBytesPerSecond
+                tx[entry.pid, default: 0] &+= entry.txBytesPerSecond
+                names[entry.pid] = entry.name // the newest sample wins
+            }
+        }
+
+        let count = UInt64(window.count)
+        return names.map { pid, name in
+            ProcessTraffic(
+                pid: pid,
+                name: name,
+                rxBytesPerSecond: (rx[pid] ?? 0) / count,
+                txBytesPerSecond: (tx[pid] ?? 0) / count
+            )
+        }
+        .filter { $0.totalBytesPerSecond > 0 }
+        .sorted {
+            if $0.totalBytesPerSecond != $1.totalBytesPerSecond {
+                return $0.totalBytesPerSecond > $1.totalBytesPerSecond
+            }
+            return $0.pid < $1.pid
+        }
+    }
+}

@@ -27,6 +27,8 @@ final class StatusBarController: NSObject {
     // Per-process speed: sampled only while the menu is open.
     private static let maxProcessRows = 8
     private let processSampler = ProcessTrafficSampler()
+    /// Average of the last 3 one-second samples, so rows don't jump.
+    private var processAverager = ProcessTrafficAverager(windowSize: 3)
     private var isMenuOpen = false
     private var processNameCache: [Int32: String] = [:]
     private let uploadTotalItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
@@ -221,14 +223,16 @@ final class StatusBarController: NSObject {
     private func showProcessTraffic(_ traffic: [ProcessTraffic]?) {
         guard isMenuOpen else { return }
 
-        guard let traffic else {
+        guard let sample = traffic else {
+            processAverager.reset()
             processStatusItem.title = "  无法读取进程网速"
             processStatusItem.isHidden = false
             processRowItems.forEach { $0.isHidden = true }
             return
         }
 
-        let rows = traffic.prefix(StatusBarController.maxProcessRows)
+        let averaged = processAverager.add(sample)
+        let rows = averaged.prefix(StatusBarController.maxProcessRows)
         processStatusItem.title = "  暂无进程在用网"
         processStatusItem.isHidden = !rows.isEmpty
 
@@ -240,8 +244,8 @@ final class StatusBarController: NSObject {
             let entry = rows[rows.startIndex + index]
             item.attributedTitle = processRowTitle(
                 name: displayName(for: entry),
-                upload: SpeedFormatter.formatSpeed(entry.txBytesPerSecond),
-                download: SpeedFormatter.formatSpeed(entry.rxBytesPerSecond)
+                download: SpeedFormatter.formatSpeed(entry.rxBytesPerSecond),
+                upload: SpeedFormatter.formatSpeed(entry.txBytesPerSecond)
             )
             item.isHidden = false
         }
@@ -277,13 +281,13 @@ final class StatusBarController: NSObject {
 
     private static let processRowFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
 
-    private func processRowTitle(name: String, upload: String, download: String) -> NSAttributedString {
+    private func processRowTitle(name: String, download: String, upload: String) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
         paragraph.tabStops = [
             NSTextTab(textAlignment: .right, location: 270),
             NSTextTab(textAlignment: .right, location: 370)
         ]
-        return NSAttributedString(string: "  \(name)\t↑ \(upload)\t↓ \(download)", attributes: [
+        return NSAttributedString(string: "  \(name)\t↓ \(download)\t↑ \(upload)", attributes: [
             .font: Self.processRowFont,
             .foregroundColor: NSColor.labelColor,
             .paragraphStyle: paragraph
@@ -325,6 +329,7 @@ final class StatusBarController: NSObject {
 extension StatusBarController: NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         isMenuOpen = true
+        processAverager.reset()
         rebuildMenu(menu)
         processSampler.start()
     }
