@@ -8,6 +8,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusBarController = StatusBarController()
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        // Quitting from the open menu used to leave nettop running.
+        statusBarController?.stopSampling()
+    }
+
     /// A minimal main menu so ⌘W closes the preferences window and ⌘Q quits
     /// while it is in front (SwiftUI used to supply one).
     private func makeMainMenu() -> NSMenu {

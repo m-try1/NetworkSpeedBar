@@ -331,6 +331,11 @@ final class StatusBarController: NSObject {
     @objc
     private func toggleLaunchAtLogin() {}
 
+    /// Stops the per-process sampler (and its nettop) before the app exits.
+    func stopSampling() {
+        processSampler.stopNow()
+    }
+
     @objc
     private func quit() {
         NSApplication.shared.terminate(nil)

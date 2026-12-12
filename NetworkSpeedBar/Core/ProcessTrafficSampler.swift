@@ -13,6 +13,12 @@ import Foundation
 ///
 /// nettop's output goes to a pseudo-terminal, not a pipe, so it is written
 /// line by line instead of being held in a pipe buffer.
+///
+/// nettop does not exit on its own when the app dies (it was seen running for
+/// hours with parent 1), so it runs under a small `sh` wrapper that holds the
+/// read end of a "lifeline" pipe. The app keeps the write end; when the app
+/// exits for any reason (quit, kill -TERM, kill -KILL, crash) the kernel
+/// closes it, the wrapper reads EOF and kills nettop.
 final class ProcessTrafficSampler {
     /// Called on the main thread with the latest speeds, or nil when nettop
     /// could not be read.
@@ -25,6 +31,19 @@ final class ProcessTrafficSampler {
     private static let preferredArguments = baseArguments + ["-t", "external"]
     /// nettop writes a whole sample in one burst; this much silence ends it.
     private static let quietGap: TimeInterval = 0.15
+    /// fd 3 = lifeline (stdin as passed in). nettop gets /dev/null as stdin.
+    /// The subshell blocks in `read` until the app closes the lifeline (or
+    /// dies), then kills nettop. When nettop exits by itself, the wrapper
+    /// exits too, so the termination handler still sees it.
+    private static let wrapperScript = """
+        exec 3<&0 0</dev/null
+        "$@" & n=$!
+        (read -r _ <&3; kill $n 2>/dev/null) & r=$!
+        exec 3<&-
+        wait $n; s=$?
+        kill $r 2>/dev/null
+        exit $s
+        """
 
     private let queue = DispatchQueue(label: "NetworkSpeedBar.ProcessTrafficSampler", qos: .utility)
 
@@ -32,6 +51,8 @@ final class ProcessTrafficSampler {
     private var wanted = false
     private var session = 0
     private var process: Process?
+    /// Write end of the wrapper's lifeline pipe; closing it stops nettop.
+    private var lifeline: FileHandle?
     private var readSource: DispatchSourceRead?
     private var parser = NettopStreamParser()
     private var previousSample: [NettopParser.Row]?
@@ -41,6 +62,7 @@ final class ProcessTrafficSampler {
 
     deinit {
         // Best effort if the controller ever goes away while sampling.
+        try? lifeline?.close()
         process?.terminate()
         readSource?.cancel()
     }
@@ -61,6 +83,15 @@ final class ProcessTrafficSampler {
         }
     }
 
+    /// Stops nettop before returning. For app termination, where an async
+    /// `stop()` would never run.
+    func stopNow() {
+        queue.sync {
+            wanted = false
+            shutDown()
+        }
+    }
+
     // MARK: - Launch and stop (on `queue`)
 
     private func launch() {
@@ -76,12 +107,14 @@ final class ProcessTrafficSampler {
         }
 
         let child = Process()
-        child.executableURL = URL(fileURLWithPath: Self.nettopPath)
-        child.arguments = usePreferredArguments ? Self.preferredArguments : Self.baseArguments
+        child.executableURL = URL(fileURLWithPath: "/bin/sh")
+        child.arguments = ["-c", Self.wrapperScript, "sh", Self.nettopPath]
+            + (usePreferredArguments ? Self.preferredArguments : Self.baseArguments)
         let childOutput = FileHandle(fileDescriptor: terminal.secondary, closeOnDealloc: true)
         child.standardOutput = childOutput
         child.standardError = FileHandle.nullDevice
-        child.standardInput = FileHandle.nullDevice
+        let lifelinePipe = Pipe()
+        child.standardInput = lifelinePipe
         child.terminationHandler = { [weak self] _ in
             self?.queue.async { self?.childExited(session: thisSession) }
         }
@@ -90,12 +123,16 @@ final class ProcessTrafficSampler {
             try child.run()
         } catch {
             try? childOutput.close()
+            try? lifelinePipe.fileHandleForReading.close()
+            try? lifelinePipe.fileHandleForWriting.close()
             Darwin.close(terminal.primary)
             report(nil)
             return
         }
         // The child has its own copy; closing ours lets reads end when it exits.
         try? childOutput.close()
+        try? lifelinePipe.fileHandleForReading.close()
+        lifeline = lifelinePipe.fileHandleForWriting
         process = child
 
         let source = DispatchSource.makeReadSource(fileDescriptor: terminal.primary, queue: queue)
@@ -115,6 +152,9 @@ final class ProcessTrafficSampler {
         quietTimer = nil
         readSource?.cancel()
         readSource = nil
+        // EOF on the lifeline makes the wrapper kill nettop.
+        try? lifeline?.close()
+        lifeline = nil
         if let process, process.isRunning {
             process.terminate()
         }
