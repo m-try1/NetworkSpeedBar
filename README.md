@@ -20,7 +20,7 @@
 
 ## ✨ Features
 
-- **Real-time speed** — Upload and download rates, refreshed every 5 s by default (0.5–5 s)
+- **Real-time speed** — Upload and download rates, refreshed every 2 s by default (0.5–5 s)
 - **Always visible** — Lives in the menu bar, no Dock icon, no windows
 - **Smart units** — Auto-selects the most readable unit: `B/s` → `KB/s` → `MB/s` → `GB/s`
 - **All interfaces** — Covers Wi-Fi, Ethernet, VPN and more simultaneously
@@ -87,7 +87,7 @@ Click the speed display to open the dropdown:
 
 | Setting | Options | Default |
 |---------|---------|---------|
-| Refresh interval | 0.5s / 1s / 2s / 5s | 5s |
+| Refresh interval | 0.5s / 1s / 2s / 5s | 2s |
 | Speed unit | Auto / Fixed KB/s / Fixed MB/s | Auto |
 
 Settings persist across launches via `UserDefaults`.

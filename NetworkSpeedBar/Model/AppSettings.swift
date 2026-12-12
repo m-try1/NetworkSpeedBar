@@ -76,7 +76,7 @@ final class AppSettings: ObservableObject {
         self.defaults = defaults
         refreshInterval = RefreshIntervalOption(
             rawValue: defaults.string(forKey: Keys.refreshInterval) ?? ""
-        ) ?? .fiveSeconds
+        ) ?? .twoSeconds
         displayUnit = DisplayUnitPreference(
             rawValue: defaults.string(forKey: Keys.displayUnit) ?? ""
         ) ?? .automatic
