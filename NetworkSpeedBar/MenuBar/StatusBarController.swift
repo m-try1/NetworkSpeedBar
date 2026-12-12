@@ -12,6 +12,18 @@ final class StatusBarController: NSObject {
     private var totalRxBytes: UInt64 = 0
     private var totalTxBytes: UInt64 = 0
 
+    // Last hour of total speed: fed from the samples above, drawn only
+    // while the menu is open.
+    private let speedHistory = SpeedHistory()
+    private var historyFedRxBytes: UInt64 = 0
+    private var historyFedTxBytes: UInt64 = 0
+    private lazy var chartView = SpeedChartView()
+    private lazy var chartItem: NSMenuItem = {
+        let item = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        item.view = self.chartView
+        return item
+    }()
+
     // Per-process speed: sampled only while the menu is open.
     private static let maxProcessRows = 8
     private let processSampler = ProcessTrafficSampler()
@@ -92,9 +104,28 @@ final class StatusBarController: NSObject {
         let uploadText = SpeedFormatter.formatSpeed(speed.txBytesPerSecond, preference: settings.displayUnit)
         let downloadText = SpeedFormatter.formatSpeed(speed.rxBytesPerSecond, preference: settings.displayUnit)
         updateStatusLabels(uploadText: uploadText, downloadText: downloadText)
+        feedHistory(rxTotal: speed.totalRxBytes, txTotal: speed.totalTxBytes)
         if isMenuOpen {
             updateTotalItems()
         }
+    }
+
+    private func feedHistory(rxTotal: UInt64, txTotal: UInt64) {
+        // The session totals drop to 0 on "重置统计"; count from 0 then.
+        let rxDelta = rxTotal >= historyFedRxBytes ? rxTotal - historyFedRxBytes : rxTotal
+        let txDelta = txTotal >= historyFedTxBytes ? txTotal - historyFedTxBytes : txTotal
+        historyFedRxBytes = rxTotal
+        historyFedTxBytes = txTotal
+
+        let newPoint = speedHistory.add(rxBytes: rxDelta, txBytes: txDelta)
+        if newPoint, isMenuOpen {
+            refreshChart()
+        }
+    }
+
+    private func refreshChart() {
+        let points = speedHistory.points()
+        chartView.update(rx: points.rx, tx: points.tx)
     }
 
     private func updateStatusLabels(uploadText: String, downloadText: String) {
@@ -126,6 +157,11 @@ final class StatusBarController: NSObject {
         updateTotalItems()
         menu.addItem(uploadTotalItem)
         menu.addItem(downloadTotalItem)
+
+        menu.addItem(.separator())
+
+        refreshChart()
+        menu.addItem(chartItem)
 
         menu.addItem(.separator())
 

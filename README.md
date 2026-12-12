@@ -25,6 +25,7 @@
 - **Smart units** — Auto-selects the most readable unit: `B/s` → `KB/s` → `MB/s` → `GB/s`
 - **All interfaces** — Covers Wi-Fi, Ethernet, VPN and more simultaneously
 - **Session stats** — Tracks cumulative upload/download since last reset
+- **1-hour chart** — The menu draws the last hour of total upload/download speed (one point per 10 s, about 3 KB of memory, nothing drawn while the menu is closed)
 - **Per-process speed** — While the menu is open, lists the processes using the network with their upload/download speed; sampling stops when the menu closes
 - **Lightweight** — CPU < 0.5%, Memory < 10 MB, zero dependencies
 
@@ -74,6 +75,7 @@ Click the speed display to open the dropdown:
 | Item | Description |
 |------|-------------|
 | Session Upload / Download | Cumulative traffic since last reset |
+| Last hour | Line chart of total upload/download speed, one point per 10 s |
 | Per-process speed | The 8 fastest processes using the network, refreshed about every second (only while the menu is open) |
 | Refresh Interval | Current sampling frequency |
 | Speed Unit | Current unit preference |
@@ -110,11 +112,13 @@ NetworkSpeedBar/
 │   ├── NetworkMonitor.swift            # getifaddrs sampling, speed delta calculation
 │   ├── ProcessTrafficSampler.swift    # Runs nettop while the menu is open
 │   ├── NettopParser.swift             # Parses nettop CSV into per-process speeds
+│   ├── SpeedHistory.swift             # Ring buffer of the last hour of total speed
 │   └── SpeedFormatter.swift           # Byte/speed formatting
 ├── Model/
 │   ├── SpeedSnapshot.swift            # Snapshot struct for delta calculation
 │   └── AppSettings.swift              # Settings + UserDefaults persistence
 ├── MenuBar/
+│   ├── SpeedChartView.swift           # The 1-hour chart in the menu
 │   └── StatusBarController.swift      # NSStatusItem, menu, Combine bindings
 ├── Settings/
 │   ├── PreferencesView.swift

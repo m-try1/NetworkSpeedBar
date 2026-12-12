@@ -13,6 +13,8 @@
 		4BF76B538909E7526C3A6C26 /* SpeedSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E1DAF5EED8688C37841993 /* SpeedSnapshot.swift */; };
 		59295ACF1088235BFCC42C10 /* PreferencesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57F7336075B3F4F5D7D1B442 /* PreferencesView.swift */; };
 		67D974415762713A4A957850 /* NetworkMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BDFEE9D6FDFFD86C73B7927 /* NetworkMonitor.swift */; };
+		A1B2C3D4E5F60718293A4B07 /* SpeedChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B08 /* SpeedChartView.swift */; };
+		A1B2C3D4E5F60718293A4B05 /* SpeedHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B06 /* SpeedHistory.swift */; };
 		A1B2C3D4E5F60718293A4B03 /* NettopParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B04 /* NettopParser.swift */; };
 		A1B2C3D4E5F60718293A4B01 /* ProcessTrafficSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B02 /* ProcessTrafficSampler.swift */; };
 		8005AD0E67783D786E5A2A58 /* StatusBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED7F0DB1A66348C272FD72C1 /* StatusBarController.swift */; };
@@ -28,6 +30,8 @@
 		48521BC81623BD01C0FB63BD /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		57F7336075B3F4F5D7D1B442 /* PreferencesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesView.swift; sourceTree = "<group>"; };
 		6BDFEE9D6FDFFD86C73B7927 /* NetworkMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkMonitor.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B08 /* SpeedChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedChartView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B06 /* SpeedHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedHistory.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B04 /* NettopParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NettopParser.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B02 /* ProcessTrafficSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessTrafficSampler.swift; sourceTree = "<group>"; };
 		73EA07BD6B7841BA082B280F /* NetworkSpeedBar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NetworkSpeedBar.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -51,6 +55,7 @@
 		11AFA9CA40796C810F828B7B /* MenuBar */ = {
 			isa = PBXGroup;
 			children = (
+				A1B2C3D4E5F60718293A4B08 /* SpeedChartView.swift */,
 				ED7F0DB1A66348C272FD72C1 /* StatusBarController.swift */,
 			);
 			path = MenuBar;
@@ -62,6 +67,7 @@
 				6BDFEE9D6FDFFD86C73B7927 /* NetworkMonitor.swift */,
 				A1B2C3D4E5F60718293A4B04 /* NettopParser.swift */,
 				A1B2C3D4E5F60718293A4B02 /* ProcessTrafficSampler.swift */,
+				A1B2C3D4E5F60718293A4B06 /* SpeedHistory.swift */,
 				993D4AE5327F492C7AFA457C /* SpeedFormatter.swift */,
 			);
 			path = Core;
@@ -190,6 +196,8 @@
 				F07470D6C44BDCDE1FC2B68F /* AppDelegate.swift in Sources */,
 				19DE2CC0658C998EB7F171F0 /* AppSettings.swift in Sources */,
 				67D974415762713A4A957850 /* NetworkMonitor.swift in Sources */,
+				A1B2C3D4E5F60718293A4B07 /* SpeedChartView.swift in Sources */,
+				A1B2C3D4E5F60718293A4B05 /* SpeedHistory.swift in Sources */,
 				A1B2C3D4E5F60718293A4B03 /* NettopParser.swift in Sources */,
 				A1B2C3D4E5F60718293A4B01 /* ProcessTrafficSampler.swift in Sources */,
 				A7892BFD5996A5FBBE74B431 /* NetworkSpeedBarApp.swift in Sources */,
