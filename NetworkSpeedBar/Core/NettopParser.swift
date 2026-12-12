@@ -12,13 +12,20 @@ struct ProcessTraffic: Equatable {
 
 /// Parses the CSV that `nettop -P -L <n> -x -J bytes_in,bytes_out` prints.
 ///
-/// Expected shape (one header per sample, a trailing comma on every line):
+/// Shape seen on macOS (one header per sample, a trailing comma on every
+/// line, no time column because `-J` lists only the two byte counters):
+///
+///     ,bytes_in,bytes_out,
+///     Google Chrome H.1234,5678,910,
+///
+/// Older or other nettop builds may put a time column first:
 ///
 ///     time,,bytes_in,bytes_out,
 ///     08:40:01.123456,Google Chrome H.1234,5678,910,
 ///
-/// The second column is "<process name>.<pid>"; the name itself may contain
-/// dots, spaces or even commas, so the numbers are read from the end.
+/// Both are accepted. The process column is "<process name>.<pid>"; the name
+/// itself may contain dots, spaces or even commas, so the numbers are read
+/// from the end.
 enum NettopParser {
     struct Row: Equatable {
         let secondsOfDay: TimeInterval?
@@ -48,7 +55,7 @@ enum NettopParser {
         for rawLine in text.split(whereSeparator: { $0.isNewline }) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.isEmpty { continue }
-            if line.hasPrefix("time,") {
+            if isHeader(line) {
                 flush()
                 let columns = line.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
                 if let inIndex = columns.firstIndex(of: "bytes_in"),
@@ -73,7 +80,7 @@ enum NettopParser {
         while let last = fields.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
             fields.removeLast()
         }
-        guard fields.count >= 4 else { return nil }
+        guard fields.count >= 3 else { return nil }
 
         let count = fields.count
         guard
@@ -83,7 +90,10 @@ enum NettopParser {
         let bytesIn = bytesOutFirst ? last : secondLast
         let bytesOut = bytesOutFirst ? secondLast : last
 
-        let nameAndPid = fields[1..<(count - 2)].joined(separator: ",")
+        // A leading time column is present only if the first field is a time.
+        let time = count >= 4 ? parseTime(fields[0]) : nil
+        let nameStart = time == nil ? 0 : 1
+        let nameAndPid = fields[nameStart..<(count - 2)].joined(separator: ",")
         guard let dot = nameAndPid.lastIndex(of: ".") else { return nil }
         let pidText = nameAndPid[nameAndPid.index(after: dot)...]
         guard !pidText.isEmpty, pidText.allSatisfy({ $0.isASCII && $0.isNumber }),
@@ -91,12 +101,17 @@ enum NettopParser {
         let name = String(nameAndPid[..<dot]).trimmingCharacters(in: .whitespaces)
 
         return Row(
-            secondsOfDay: parseTime(fields[0]),
+            secondsOfDay: time,
             pid: pid,
             name: name.isEmpty ? "pid \(pid)" : name,
             bytesIn: bytesIn,
             bytesOut: bytesOut
         )
+    }
+
+    /// The header line names the columns, e.g. ",bytes_in,bytes_out,".
+    static func isHeader(_ line: String) -> Bool {
+        line.split(separator: ",").contains { $0.trimmingCharacters(in: .whitespaces) == "bytes_in" }
     }
 
     /// "08:40:01.123456" -> seconds since midnight.
@@ -181,7 +196,7 @@ struct NettopStreamParser {
         for rawLine in ready.split(whereSeparator: { $0.isNewline }) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.isEmpty { continue }
-            if line.hasPrefix("time,") {
+            if NettopParser.isHeader(line) {
                 if let sample = finishSample() { completed.append(sample) }
                 let columns = line.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
                 if let inIndex = columns.firstIndex(of: "bytes_in"),
