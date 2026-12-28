@@ -70,9 +70,9 @@ final class StatusBarController: NSObject {
         statusItem.menu = menu
     }
 
-    private func startMonitoring() {
+    private func startMonitoring(interval newInterval: TimeInterval? = nil) {
         timer?.invalidate()
-        let interval = settings.refreshInterval.timeInterval
+        let interval = newInterval ?? settings.refreshInterval.timeInterval
         timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             self?.updateSpeed()
         }
@@ -85,30 +85,32 @@ final class StatusBarController: NSObject {
     }
 
     private func bindSettings() {
+        // @Published sends before the property changes: use the sent value.
         settings.$refreshInterval
             .dropFirst()
-            .sink { [weak self] _ in
-                self?.startMonitoring()
+            .sink { [weak self] option in
+                self?.startMonitoring(interval: option.timeInterval)
                 self?.updateSpeed()
             }
             .store(in: &cancellables)
 
         settings.$displayUnit
             .dropFirst()
-            .sink { [weak self] _ in
-                self?.updateSpeed()
+            .sink { [weak self] unit in
+                self?.updateSpeed(unit: unit)
             }
             .store(in: &cancellables)
 
     }
 
-    private func updateSpeed() {
+    private func updateSpeed(unit newUnit: DisplayUnitPreference? = nil) {
+        let unit = newUnit ?? settings.displayUnit
         let speed = networkMonitor.sample()
         totalRxBytes = speed.totalRxBytes
         totalTxBytes = speed.totalTxBytes
 
-        let uploadText = SpeedFormatter.formatSpeed(speed.txBytesPerSecond, preference: settings.displayUnit)
-        let downloadText = SpeedFormatter.formatSpeed(speed.rxBytesPerSecond, preference: settings.displayUnit)
+        let uploadText = SpeedFormatter.formatSpeed(speed.txBytesPerSecond, preference: unit)
+        let downloadText = SpeedFormatter.formatSpeed(speed.rxBytesPerSecond, preference: unit)
         updateStatusLabels(uploadText: uploadText, downloadText: downloadText)
         feedHistory(rxTotal: speed.totalRxBytes, txTotal: speed.totalTxBytes)
         if isMenuOpen {
