@@ -54,6 +54,8 @@ open build/NetworkSpeedBar.app
 
 `build.sh` needs only the Command Line Tools (`xcode-select --install`), not Xcode: it compiles with swiftc and produces an ad-hoc signed `build/NetworkSpeedBar.app`.
 
+Run the unit tests with `swift test` (Swift Testing, needs Swift 6; Command Line Tools are enough).
+
 Or use Xcode: `open NetworkSpeedBar.xcodeproj`, select the `NetworkSpeedBar` target → **Signing & Capabilities** → choose your Apple ID team → press `⌘R`.
 
 > **Requirements:** macOS 13.0 Ventura or later. Building from source needs Swift 5.9+ (Command Line Tools or Xcode 15+).

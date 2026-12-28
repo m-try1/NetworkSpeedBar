@@ -54,6 +54,8 @@ open build/NetworkSpeedBar.app
 
 `build.sh` 只需要 Command Line Tools（`xcode-select --install`），不用装 Xcode：用 swiftc 编译，生成 ad-hoc 签名的 `build/NetworkSpeedBar.app`。
 
+单元测试：`swift test`（用 Swift Testing，需要 Swift 6；Command Line Tools 即可）。
+
 也可以用 Xcode：`open NetworkSpeedBar.xcodeproj`，选择 `NetworkSpeedBar` target → **Signing & Capabilities** → 选择你的 Apple ID 团队 → 按 `⌘R` 运行。
 
 > **系统要求：** macOS 13.0 Ventura 及以上。源码编译需要 Swift 5.9+（Command Line Tools 或 Xcode 15+）。
