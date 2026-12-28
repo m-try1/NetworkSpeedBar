@@ -2,11 +2,13 @@ import AppKit
 import Combine
 
 /// The preferences window, in plain AppKit: two pop-up menus bound to
-/// `AppSettings` (changes are saved by AppSettings at once, as before).
+/// `AppSettings` (changes are saved by AppSettings at once, as before) and
+/// the launch-at-login checkbox, which reflects the system's status.
 final class PreferencesWindowController: NSWindowController {
     private let settings: AppSettings
     private let refreshPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let unitPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let loginCheckbox = NSButton(checkboxWithTitle: "开机自启动", target: nil, action: nil)
     private var cancellables = Set<AnyCancellable>()
 
     init(settings: AppSettings) {
@@ -25,7 +27,15 @@ final class PreferencesWindowController: NSWindowController {
 
         buildContent(in: window)
         window.center()
+        window.delegate = self
         bindSettings()
+        refreshLoginItem()
+    }
+
+    /// Also called when the window becomes key: the user may have changed the
+    /// login item in System Settings.
+    func refreshLoginItem() {
+        loginCheckbox.state = LoginItem.state
     }
 
     @available(*, unavailable)
@@ -51,11 +61,16 @@ final class PreferencesWindowController: NSWindowController {
         grid.column(at: 0).xPlacement = .leading
         grid.rowAlignment = .firstBaseline
 
+        // Mixed is display-only (waiting for approval); a click never sets it.
+        loginCheckbox.allowsMixedState = true
+        loginCheckbox.target = self
+        loginCheckbox.action = #selector(launchAtLoginChanged(_:))
+
         let note = NSTextField(wrappingLabelWithString: "当前版本默认统计全部活动网络接口。")
         note.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         note.textColor = .secondaryLabelColor
 
-        let stack = NSStackView(views: [grid, note])
+        let stack = NSStackView(views: [grid, loginCheckbox, note])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 16
@@ -109,10 +124,22 @@ final class PreferencesWindowController: NSWindowController {
     }
 
     @objc
+    private func launchAtLoginChanged(_ sender: NSButton) {
+        LoginItem.toggle()
+        refreshLoginItem()
+    }
+
+    @objc
     private func displayUnitChanged(_ sender: NSPopUpButton) {
         let options = DisplayUnitPreference.allCases
         let index = sender.indexOfSelectedItem
         guard options.indices.contains(index), options[index] != settings.displayUnit else { return }
         settings.displayUnit = options[index]
+    }
+}
+
+extension PreferencesWindowController: NSWindowDelegate {
+    func windowDidBecomeKey(_ notification: Notification) {
+        refreshLoginItem()
     }
 }

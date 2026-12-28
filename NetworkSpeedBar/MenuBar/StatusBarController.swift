@@ -207,8 +207,7 @@ final class StatusBarController: NSObject {
 
         let launchAtLoginItem = NSMenuItem(title: "开机自启动", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
         launchAtLoginItem.target = self
-        launchAtLoginItem.state = .off
-        launchAtLoginItem.isEnabled = false
+        launchAtLoginItem.state = LoginItem.state
         menu.addItem(launchAtLoginItem)
 
         menu.addItem(.separator())
@@ -329,7 +328,10 @@ final class StatusBarController: NSObject {
     }
 
     @objc
-    private func toggleLaunchAtLogin() {}
+    private func toggleLaunchAtLogin() {
+        LoginItem.toggle()
+        preferencesWindowController?.refreshLoginItem()
+    }
 
     /// Stops the per-process sampler (and its nettop) before the app exits.
     func stopSampling() {

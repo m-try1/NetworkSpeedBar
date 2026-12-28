@@ -1,5 +1,6 @@
+import AppKit
 import Combine
-import Foundation
+import ServiceManagement
 
 enum RefreshIntervalOption: String, CaseIterable, Identifiable {
     case halfSecond = "0.5"
@@ -80,6 +81,46 @@ final class AppSettings: ObservableObject {
         displayUnit = DisplayUnitPreference(
             rawValue: defaults.string(forKey: Keys.displayUnit) ?? ""
         ) ?? .automatic
+    }
+}
+
+/// Launch at login through `SMAppService`. Nothing is stored in
+/// `UserDefaults`: the system's status is the only source of truth, and the
+/// user can also change it in System Settings.
+enum LoginItem {
+    /// `.mixed` means registered but waiting for approval in System Settings.
+    static var state: NSControl.StateValue {
+        switch SMAppService.mainApp.status {
+        case .enabled:
+            return .on
+        case .requiresApproval:
+            return .mixed
+        default:
+            return .off
+        }
+    }
+
+    static func toggle() {
+        let service = SMAppService.mainApp
+        do {
+            switch service.status {
+            case .enabled:
+                try service.unregister()
+            case .requiresApproval:
+                SMAppService.openSystemSettingsLoginItems()
+            default:
+                try service.register()
+                if service.status == .requiresApproval {
+                    SMAppService.openSystemSettingsLoginItems()
+                }
+            }
+        } catch {
+            NSLog("Failed to toggle launch at login: \(error)")
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert(error: error)
+            alert.messageText = "无法更改开机自启动"
+            alert.runModal()
+        }
     }
 }
 

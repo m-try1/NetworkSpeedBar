@@ -84,7 +84,7 @@ Click the speed display to open the dropdown:
 | Speed Unit | Current unit preference |
 | Reset Statistics | Clear session counters |
 | Preferences... | Open the preferences window |
-| Launch at Login | Not implemented yet (greyed out) |
+| Launch at Login | Start the app when you log in (`SMAppService`); also in Preferences. A dash means it waits for approval in System Settings → Login Items |
 | Quit | Quit the app |
 
 Menu items have no ⌘ shortcuts.
@@ -95,6 +95,7 @@ Menu items have no ⌘ shortcuts.
 |---------|---------|---------|
 | Refresh interval | 0.5s / 1s / 2s / 5s | 2s |
 | Speed unit | Auto / Fixed KB/s / Fixed MB/s | Auto |
+| Launch at login | On / Off | Off |
 
 Settings persist across launches via `UserDefaults`.
 
@@ -139,7 +140,7 @@ NetworkSpeedBar/
 - [x] Speed chart (last hour of total speed, in the menu)
 - [x] Per-process speed (via the system nettop, no Network Extension needed)
 - [ ] Monthly data cap alerts
-- [ ] Launch at login
+- [x] Launch at login
 
 ---
 
