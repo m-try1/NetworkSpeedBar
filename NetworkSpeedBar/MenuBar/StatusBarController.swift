@@ -62,7 +62,7 @@ final class StatusBarController: NSObject {
         guard let button = statusItem.button else { return }
         button.image = nil
         button.lineBreakMode = .byClipping
-        updateStatusLabels(uploadText: "0 B/s", downloadText: "0 B/s")
+        updateStatusLabels(uploadText: "0 B/s", downloadText: "0 B/s", colorStyle: settings.statusColor)
 
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -101,9 +101,19 @@ final class StatusBarController: NSObject {
             }
             .store(in: &cancellables)
 
+        settings.$statusColor
+            .dropFirst()
+            .sink { [weak self] style in
+                self?.updateSpeed(colorStyle: style)
+            }
+            .store(in: &cancellables)
+
     }
 
-    private func updateSpeed(unit newUnit: DisplayUnitPreference? = nil) {
+    private func updateSpeed(
+        unit newUnit: DisplayUnitPreference? = nil,
+        colorStyle: StatusColorStyle? = nil
+    ) {
         let unit = newUnit ?? settings.displayUnit
         let speed = networkMonitor.sample()
         totalRxBytes = speed.totalRxBytes
@@ -111,7 +121,11 @@ final class StatusBarController: NSObject {
 
         let uploadText = SpeedFormatter.formatSpeed(speed.txBytesPerSecond, preference: unit)
         let downloadText = SpeedFormatter.formatSpeed(speed.rxBytesPerSecond, preference: unit)
-        updateStatusLabels(uploadText: uploadText, downloadText: downloadText)
+        updateStatusLabels(
+            uploadText: uploadText,
+            downloadText: downloadText,
+            colorStyle: colorStyle ?? settings.statusColor
+        )
         feedHistory(rxTotal: speed.totalRxBytes, txTotal: speed.totalTxBytes)
         if isMenuOpen {
             updateTotalItems()
@@ -136,23 +150,27 @@ final class StatusBarController: NSObject {
         chartView.update(rx: points.rx, tx: points.tx)
     }
 
-    private func updateStatusLabels(uploadText: String, downloadText: String) {
-        // Only touch the status item when the text actually changes: every
-        // button update makes AppKit re-render the status bar snapshot.
+    private func updateStatusLabels(uploadText: String, downloadText: String, colorStyle: StatusColorStyle) {
+        // Only touch the status item when the text or its colors actually
+        // change: every button update makes AppKit re-render the status bar
+        // snapshot.
         let text = "↑ \(uploadText)\n↓ \(downloadText)"
-        guard text != lastStatusText, let button = statusItem.button else { return }
-        lastStatusText = text
+        let key = "\(colorStyle.rawValue) \(text)"
+        guard key != lastStatusText, let button = statusItem.button else { return }
+        lastStatusText = key
 
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .left
         paragraph.lineSpacing = 0
         paragraph.maximumLineHeight = 9
         paragraph.minimumLineHeight = 9
-        button.attributedTitle = NSAttributedString(string: text, attributes: [
+        let title = NSMutableAttributedString(string: text, attributes: [
             .font: NSFont.monospacedSystemFont(ofSize: 8, weight: .regular),
             .paragraphStyle: paragraph,
             .baselineOffset: -1
         ])
+        colorStyle.colorArrows(in: title)
+        button.attributedTitle = title
     }
 
     /// Fills the menu that is about to open in place. (Replacing

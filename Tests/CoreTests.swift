@@ -1,4 +1,4 @@
-import Darwin
+import AppKit
 import Testing
 @testable import NetworkSpeedBarCore
 
@@ -208,4 +208,25 @@ private func feed(_ history: SpeedHistory, from start: Int, through end: Int) {
 @Test func interfaceCountersCanBeRead() {
     #expect(NetworkMonitor.readCounters(index: Int32(if_nametoindex("lo0"))) != nil)
     #expect(NetworkMonitor.readCounters(index: 100_000) == nil)
+}
+
+// MARK: - Status item colors
+
+private func colors(_ style: StatusColorStyle) -> [Int: NSColor] {
+    let text = NSMutableAttributedString(string: "↑ 1 B/s\n↓ 2 B/s")
+    style.colorArrows(in: text)
+    var result: [Int: NSColor] = [:]
+    for index in 0..<text.length {
+        let value = text.attribute(.foregroundColor, at: index, effectiveRange: nil)
+        result[index] = value as? NSColor
+    }
+    return result
+}
+
+@Test func monochromeSetsNoColor() {
+    #expect(colors(.monochrome).isEmpty)
+}
+
+@Test func coloredStyleColorsOnlyTheArrows() {
+    #expect(colors(.coloredArrows) == [0: .systemOrange, 8: .systemBlue])
 }

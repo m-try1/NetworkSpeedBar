@@ -1,13 +1,14 @@
 import AppKit
 import Combine
 
-/// The preferences window, in plain AppKit: two pop-up menus bound to
+/// The preferences window, in plain AppKit: pop-up menus bound to
 /// `AppSettings` (changes are saved by AppSettings at once, as before) and
 /// the launch-at-login checkbox, which reflects the system's status.
 final class PreferencesWindowController: NSWindowController {
     private let settings: AppSettings
     private let refreshPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let unitPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let colorPopUp = NSPopUpButton(frame: .zero, pullsDown: false)
     private let loginCheckbox = NSButton(checkboxWithTitle: "开机自启动", target: nil, action: nil)
     private var cancellables = Set<AnyCancellable>()
 
@@ -52,9 +53,14 @@ final class PreferencesWindowController: NSWindowController {
         unitPopUp.target = self
         unitPopUp.action = #selector(displayUnitChanged(_:))
 
+        colorPopUp.addItems(withTitles: StatusColorStyle.allCases.map(\.title))
+        colorPopUp.target = self
+        colorPopUp.action = #selector(statusColorChanged(_:))
+
         let grid = NSGridView(views: [
             [label("刷新间隔"), refreshPopUp],
-            [label("显示单位"), unitPopUp]
+            [label("显示单位"), unitPopUp],
+            [label("菜单栏颜色"), colorPopUp]
         ])
         grid.rowSpacing = 12
         grid.columnSpacing = 8
@@ -113,6 +119,14 @@ final class PreferencesWindowController: NSWindowController {
                 }
             }
             .store(in: &cancellables)
+
+        settings.$statusColor
+            .sink { [weak self] option in
+                if let index = StatusColorStyle.allCases.firstIndex(of: option) {
+                    self?.colorPopUp.selectItem(at: index)
+                }
+            }
+            .store(in: &cancellables)
     }
 
     @objc
@@ -121,6 +135,14 @@ final class PreferencesWindowController: NSWindowController {
         let index = sender.indexOfSelectedItem
         guard options.indices.contains(index), options[index] != settings.refreshInterval else { return }
         settings.refreshInterval = options[index]
+    }
+
+    @objc
+    private func statusColorChanged(_ sender: NSPopUpButton) {
+        let options = StatusColorStyle.allCases
+        let index = sender.indexOfSelectedItem
+        guard options.indices.contains(index), options[index] != settings.statusColor else { return }
+        settings.statusColor = options[index]
     }
 
     @objc

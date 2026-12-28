@@ -56,6 +56,34 @@ enum DisplayUnitPreference: String, CaseIterable, Identifiable {
     }
 }
 
+enum StatusColorStyle: String, CaseIterable, Identifiable {
+    case monochrome
+    case coloredArrows
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .monochrome:
+            return "单色"
+        case .coloredArrows:
+            return "彩色箭头"
+        }
+    }
+
+    /// Colors the two arrows of the status text like the chart's lines. The
+    /// numbers, and everything in monochrome, keep the menu bar's own color.
+    func colorArrows(in text: NSMutableAttributedString) {
+        guard self == .coloredArrows else { return }
+        for (arrow, color) in [("↑", NSColor.systemOrange), ("↓", NSColor.systemBlue)] {
+            let range = (text.string as NSString).range(of: arrow)
+            if range.location != NSNotFound {
+                text.addAttribute(.foregroundColor, value: color, range: range)
+            }
+        }
+    }
+}
+
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
 
@@ -71,6 +99,12 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    @Published var statusColor: StatusColorStyle {
+        didSet {
+            defaults.set(statusColor.rawValue, forKey: Keys.statusColor)
+        }
+    }
+
     private let defaults: UserDefaults
 
     private init(defaults: UserDefaults = .standard) {
@@ -81,6 +115,9 @@ final class AppSettings: ObservableObject {
         displayUnit = DisplayUnitPreference(
             rawValue: defaults.string(forKey: Keys.displayUnit) ?? ""
         ) ?? .automatic
+        statusColor = StatusColorStyle(
+            rawValue: defaults.string(forKey: Keys.statusColor) ?? ""
+        ) ?? .monochrome
     }
 }
 
@@ -153,4 +190,5 @@ enum LoginItem {
 private enum Keys {
     static let refreshInterval = "settings.refreshInterval"
     static let displayUnit = "settings.displayUnit"
+    static let statusColor = "settings.statusColor"
 }

@@ -97,6 +97,7 @@ Menu items have no ⌘ shortcuts.
 |---------|---------|---------|
 | Refresh interval | 0.5s / 1s / 2s / 5s | 2s |
 | Speed unit | Auto / Fixed KB/s / Fixed MB/s | Auto |
+| Menu bar color | Monochrome / Colored arrows (↑ orange, ↓ blue, as in the chart) | Monochrome |
 | Launch at login | On / Off | Off |
 
 Settings persist across launches via `UserDefaults` (launch at login is kept by the system instead).
