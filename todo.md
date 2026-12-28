@@ -1,30 +1,7 @@
 # TODO
 
-## 已完成
-
-- [x] 建立 macOS 菜单栏应用基础源码结构
-- [x] 实现基于 `getifaddrs` 的网络接口字节采样
-- [x] 实现上传 / 下载速率格式化
-- [x] 实现菜单栏实时速率显示
-- [x] 实现基础下拉菜单与退出入口
-- [x] 添加 `LSUIElement` 所需 `Info.plist`
-- [x] 创建 Xcode 工程生成配置 `project.yml`
-- [x] 生成可直接打开的 `NetworkSpeedBar.xcodeproj`
-- [x] 在 target 中关联 `NetworkSpeedBar/Resources/Info.plist`
-- [x] 实现偏好设置窗口
-- [x] 支持刷新间隔配置：0.5s / 1s / 2s / 5s（默认 2s）
-- [x] 支持显示单位固定为自动 / KB/s / MB/s
-- [x] 支持接口过滤：全部 / Wi-Fi / 有线 / 指定接口
-- [x] 增加累计流量重置功能
-- [x] 菜单打开时按进程显示下载 / 上传速度（nettop，仅菜单打开时采样，3 次平均）
-- [x] 不用 Xcode 编译：`build.sh`（只需 Command Line Tools）
-- [x] 入口和偏好设置窗口改成纯 AppKit，去掉 SwiftUI
-
-## 待完成
-
-- [ ] 实现开机自启动能力（LaunchAgent 或 `SMAppService`）
-- [ ] 为上传 / 下载状态文字增加彩色或主题化显示
-- [x] 菜单里画过去 1 小时总速度折线图（10 秒一个点的环形缓冲区）
-- [ ] 增加异常场景处理：接口切换、睡眠唤醒、计数器回绕
-- [ ] 补充单元测试：格式化、速率计算、接口过滤
-- [ ] 补充 README，说明如何在 Xcode 中运行
+- [ ] [agent] 实现开机自启动（LaunchAgent 或 `SMAppService`）
+  - 远端分支 `feature-launch-at-login` 有一版实现（提交 3a123e2），还没合并，先看它能不能用
+- [ ] [agent] 为上传 / 下载状态文字增加彩色或主题化显示
+- [ ] [agent] 增加异常场景处理：接口切换、睡眠唤醒、计数器回绕
+- [ ] [agent] 补充单元测试：格式化、速率计算、接口过滤
