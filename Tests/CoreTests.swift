@@ -171,6 +171,13 @@ private func feed(_ history: SpeedHistory, from start: Int, through end: Int) {
     #expect(history.points().rx == [Float](repeating: 1_000, count: 6))
 }
 
+@Test func shortPauseKeepsTheTimeAxis() {
+    let history = SpeedHistory()
+    feed(history, from: 0, through: 5)
+    history.add(rxBytes: 25_000, txBytes: 0, at: 30) // 25 s later, not a sleep
+    #expect(history.points().rx == [1_000, 1_000, 1_000])
+}
+
 @Test func sleepKeepsTheSpeedBeforeItAndFillsZeros() {
     let history = SpeedHistory()
     feed(history, from: 0, through: 15) // one point, then 5 s in the open bucket

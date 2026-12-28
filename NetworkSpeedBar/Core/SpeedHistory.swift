@@ -48,10 +48,13 @@ final class SpeedHistory {
         let elapsed = now - start
         guard elapsed >= Self.bucketSeconds else { return false }
 
-        append(
-            rx: Float(Double(bucketRxBytes) / elapsed),
-            tx: Float(Double(bucketTxBytes) / elapsed)
-        )
+        // A short pause can still span several buckets: repeat the average so
+        // the time axis stays right.
+        let rxSpeed = Float(Double(bucketRxBytes) / elapsed)
+        let txSpeed = Float(Double(bucketTxBytes) / elapsed)
+        for _ in 0..<max(Int(elapsed / Self.bucketSeconds), 1) {
+            append(rx: rxSpeed, tx: txSpeed)
+        }
         resetBucket(at: now)
         return true
     }
