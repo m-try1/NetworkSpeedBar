@@ -99,13 +99,13 @@ open build/NetworkSpeedBar.app
 | 显示单位 | 自动 / 固定 KB/s / 固定 MB/s | 自动 |
 | 开机自启动 | 开 / 关 | 关 |
 
-设置通过 `UserDefaults` 自动持久化，重启后保留。
+设置通过 `UserDefaults` 自动持久化，重启后保留（开机自启动除外，以系统状态为准）。
 
 ---
 
 ## ⚙️ 工作原理
 
-每次刷新，`NetworkMonitor` 通过 `getifaddrs` 读取所有活跃非回环网络接口的累计字节数（`ifi_ibytes` / `ifi_obytes`），与上次快照做差值并除以时间间隔，得到当前速率。本次累计流量单独维护，用于菜单显示。
+每次刷新，`NetworkMonitor` 通过 `getifaddrs` 读取所有活跃非回环网络接口的累计字节数（`ifi_ibytes` / `ifi_obytes`），按接口与上次快照做差值、求和并除以时间间隔，得到当前速率（新出现的接口只记基线，计数器变小记 0）。本次累计流量单独维护，用于菜单显示。
 
 菜单打开时，`ProcessTrafficSampler` 启动一个系统自带的 `nettop -P -L 0 -s 1 -x -J bytes_in,bytes_out -t external`（每秒输出一次，经伪终端读取，避免卡在管道缓冲里），由 `NettopParser` 算出每个进程相邻两次采样之差，得到各进程速度。nettop 的开销在持续采样上（2026-12 实测 `-s 1` 时约 142% CPU），所以它只在菜单打开时运行，菜单关闭立即结束；应用退出时（包括被强制结束或崩溃）也会结束 nettop。用了代理（如 Surge）时，大部分流量会记在代理进程名下。
 
@@ -133,6 +133,8 @@ NetworkSpeedBar/
 │   └── PreferencesWindowController.swift  # AppKit 偏好设置窗口
 └── Resources/
     └── Info.plist                     # LSUIElement = YES（隐藏 Dock 图标）
+Tests/                                  # 单元测试（swift test）
+Package.swift                           # 只供 swift test 使用
 ```
 
 ---

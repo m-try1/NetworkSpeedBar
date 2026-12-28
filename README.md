@@ -99,13 +99,13 @@ Menu items have no ⌘ shortcuts.
 | Speed unit | Auto / Fixed KB/s / Fixed MB/s | Auto |
 | Launch at login | On / Off | Off |
 
-Settings persist across launches via `UserDefaults`.
+Settings persist across launches via `UserDefaults` (launch at login is kept by the system instead).
 
 ---
 
 ## ⚙️ How It Works
 
-Every tick, `NetworkMonitor` calls `getifaddrs` to read cumulative byte counters (`ifi_ibytes` / `ifi_obytes`) from all active, non-loopback link-layer interfaces. The delta from the previous snapshot divided by elapsed time gives the current speed in bytes/second. Session totals are tracked separately for the menu display.
+Every tick, `NetworkMonitor` calls `getifaddrs` to read cumulative byte counters (`ifi_ibytes` / `ifi_obytes`) from all active, non-loopback link-layer interfaces. Deltas are taken per interface against the previous snapshot (a new interface only sets a baseline, a smaller counter counts as 0), summed, and divided by the elapsed time to give bytes/second. Session totals are tracked separately for the menu display.
 
 While the menu is open, `ProcessTrafficSampler` runs one system `nettop -P -L 0 -s 1 -x -J bytes_in,bytes_out -t external` (a sample every second, read through a pseudo-terminal so it is not held in a pipe buffer) and `NettopParser` turns the difference between consecutive samples into per-process speeds. nettop's cost is in the ongoing sampling (about 142% CPU at `-s 1`, measured Dec 2026), so it runs only while the menu is open and is stopped as soon as the menu closes. It is also stopped when the app quits, including on kill or crash. With a proxy such as Surge, most traffic is counted under the proxy process.
 
@@ -133,6 +133,8 @@ NetworkSpeedBar/
 │   └── PreferencesWindowController.swift  # AppKit preferences window
 └── Resources/
     └── Info.plist                     # LSUIElement = YES (no Dock icon)
+Tests/                                  # Unit tests (swift test)
+Package.swift                           # Only for swift test
 ```
 
 ---
