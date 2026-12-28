@@ -155,3 +155,41 @@ private func row(_ pid: Int32, _ bytesIn: UInt64, _ bytesOut: UInt64) -> NettopP
     let rates = NettopParser.rates(from: [row(1, 0, 0)], to: [row(1, 600_000, 0)], fallbackInterval: 600)
     #expect(rates.map(\.rxBytesPerSecond) == [1_000])
 }
+
+// MARK: - Chart history
+
+/// Feeds 1 000 B/s every 5 s from `start` through `end`.
+private func feed(_ history: SpeedHistory, from start: Int, through end: Int) {
+    for time in stride(from: start, through: end, by: 5) {
+        history.add(rxBytes: 5_000, txBytes: 0, at: Double(time))
+    }
+}
+
+@Test func regularSamplesAreNotAGap() {
+    let history = SpeedHistory()
+    feed(history, from: 0, through: 60)
+    #expect(history.points().rx == [Float](repeating: 1_000, count: 6))
+}
+
+@Test func sleepKeepsTheSpeedBeforeItAndFillsZeros() {
+    let history = SpeedHistory()
+    feed(history, from: 0, through: 15) // one point, then 5 s in the open bucket
+    history.add(rxBytes: 9_000_000, txBytes: 0, at: 615) // wake
+    #expect(history.points().rx == [1_000, 1_000] + [Float](repeating: 0, count: 59))
+    feed(history, from: 620, through: 625)
+    #expect(history.points().rx.last == 1_000)
+}
+
+@Test func sleepRightAfterAPointAddsOnlyZeros() {
+    let history = SpeedHistory()
+    feed(history, from: 0, through: 10)
+    history.add(rxBytes: 1, txBytes: 1, at: 110)
+    #expect(history.points().rx == [1_000] + [Float](repeating: 0, count: 10))
+}
+
+@Test func sleepLongerThanTheChartLeavesOnlyZeros() {
+    let history = SpeedHistory()
+    feed(history, from: 0, through: 15)
+    history.add(rxBytes: 1, txBytes: 1, at: 10_000)
+    #expect(history.points().rx == [Float](repeating: 0, count: SpeedHistory.capacity))
+}

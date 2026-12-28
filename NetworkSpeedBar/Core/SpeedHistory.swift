@@ -15,40 +15,62 @@ final class SpeedHistory {
     private var head = 0 // next slot to write
     private(set) var count = 0
 
-    private var bucketStart: Date?
+    /// A longer pause between two calls means the Mac slept (the longest
+    /// refresh interval is 5 s).
+    static let gapSeconds: TimeInterval = 30
+
+    // Seconds on the clock of `monotonicSeconds()`.
+    private var bucketStart: TimeInterval?
+    private var lastAdd: TimeInterval = 0
     private var bucketRxBytes: UInt64 = 0
     private var bucketTxBytes: UInt64 = 0
 
     /// Adds the bytes moved since the previous call. Returns true when a
     /// bucket was finished, i.e. the chart has a new point.
     @discardableResult
-    func add(rxBytes: UInt64, txBytes: UInt64, at now: Date = Date()) -> Bool {
+    func add(rxBytes: UInt64, txBytes: UInt64, at now: TimeInterval = monotonicSeconds()) -> Bool {
         guard let start = bucketStart else {
             bucketStart = now
+            lastAdd = now
             return false
+        }
+
+        let previous = lastAdd
+        lastAdd = now
+        if now - previous > Self.gapSeconds {
+            closeBeforeGap(start: start, end: previous, now: now)
+            return true
         }
 
         bucketRxBytes &+= rxBytes
         bucketTxBytes &+= txBytes
 
-        let elapsed = now.timeIntervalSince(start)
-        if elapsed < 0 {
-            // Clock went backwards: start a fresh bucket.
-            resetBucket(at: now)
-            return false
-        }
+        let elapsed = now - start
         guard elapsed >= Self.bucketSeconds else { return false }
 
-        // After sleep the gap can span many buckets: spread the average over
-        // all of them so the time axis stays right.
-        let buckets = min(max(Int(elapsed / Self.bucketSeconds), 1), Self.capacity)
-        let rxSpeed = Float(Double(bucketRxBytes) / elapsed)
-        let txSpeed = Float(Double(bucketTxBytes) / elapsed)
-        for _ in 0..<buckets {
-            append(rx: rxSpeed, tx: txSpeed)
-        }
+        append(
+            rx: Float(Double(bucketRxBytes) / elapsed),
+            tx: Float(Double(bucketTxBytes) / elapsed)
+        )
         resetBucket(at: now)
         return true
+    }
+
+    /// The bucket open before a sleep becomes one point at its awake speed,
+    /// the rest of the gap is 0 so the time axis stays right. The bytes of
+    /// the call that spans the gap are left out of the chart (they would be
+    /// a false spike or a false plateau); the session totals still have them.
+    private func closeBeforeGap(start: TimeInterval, end: TimeInterval, now: TimeInterval) {
+        let awake = end - start
+        append(
+            rx: awake > 0 ? Float(Double(bucketRxBytes) / awake) : 0,
+            tx: awake > 0 ? Float(Double(bucketTxBytes) / awake) : 0
+        )
+        let zeros = min(max(Int((now - start) / Self.bucketSeconds) - 1, 0), Self.capacity)
+        for _ in 0..<zeros {
+            append(rx: 0, tx: 0)
+        }
+        resetBucket(at: now)
     }
 
     /// Oldest first.
@@ -73,7 +95,7 @@ final class SpeedHistory {
         count = min(count + 1, Self.capacity)
     }
 
-    private func resetBucket(at now: Date) {
+    private func resetBucket(at now: TimeInterval) {
         bucketStart = now
         bucketRxBytes = 0
         bucketTxBytes = 0
