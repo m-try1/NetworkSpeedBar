@@ -88,11 +88,13 @@ final class NetworkMonitor {
             // An interface whose counters cannot be read is left out, so it
             // only sets a new baseline later. No fallback to the 32-bit
             // `ifa_data`: mixing the two would show up as a spike.
-            if counted {
-                let index = address.withMemoryRebound(to: sockaddr_dl.self, capacity: 1) {
-                    Int32($0.pointee.sdl_index)
-                }
-                counters[interfaceName] = Self.readCounters(index: index)
+            // Read only the 2-byte index: a short address can be smaller than
+            // `sockaddr_dl`.
+            if counted,
+               let offset = MemoryLayout<sockaddr_dl>.offset(of: \.sdl_index),
+               Int(address.pointee.sa_len) >= offset + MemoryLayout<UInt16>.size {
+                let index = UnsafeRawPointer(address).loadUnaligned(fromByteOffset: offset, as: UInt16.self)
+                counters[interfaceName] = Self.readCounters(index: Int32(index))
             }
 
             cursor = ifa.ifa_next
