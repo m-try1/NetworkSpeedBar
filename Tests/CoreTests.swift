@@ -88,7 +88,7 @@ private func calculator(_ snapshots: SpeedSnapshot...) -> SpeedCalculator {
     #expect(c.totalRxBytes == 400)
 }
 
-/// A 32-bit counter that wraps or is reset gets smaller.
+/// A reset or recreated interface has smaller counters.
 @Test(arguments: [UInt64(0), 100, 2_000_000_000])
 func smallerCounterCountsAsZero(after: UInt64) {
     var c = calculator(
@@ -192,4 +192,20 @@ private func feed(_ history: SpeedHistory, from start: Int, through end: Int) {
     feed(history, from: 0, through: 15)
     history.add(rxBytes: 1, txBytes: 1, at: 10_000)
     #expect(history.points().rx == [Float](repeating: 0, count: SpeedHistory.capacity))
+}
+
+// MARK: - 64-bit counters
+
+@Test func countersPastFourGiBAreNotAWrap() {
+    let c = calculator(
+        snapshot(0, ["en0": (4_294_967_000, 0)]),
+        snapshot(2, ["en0": (4_294_969_000, 0)])
+    )
+    #expect(c.rxBytesPerSecond == 1_000)
+    #expect(c.totalRxBytes == 2_000)
+}
+
+@Test func interfaceCountersCanBeRead() {
+    #expect(NetworkMonitor.readCounters(index: Int32(if_nametoindex("lo0"))) != nil)
+    #expect(NetworkMonitor.readCounters(index: 100_000) == nil)
 }

@@ -27,6 +27,20 @@ final class NetworkMonitor {
         return family == AF_LINK && !isLoopback && isUp && isRunning
     }
 
+    /// The 64-bit byte counters of one interface, from the interface MIB.
+    ///
+    /// `getifaddrs` has 32-bit counters, and `NET_RT_IFLIST2`'s `if_data64`
+    /// gives an ordinary process the same value cut to 32 bits and rounded
+    /// to 1 KiB (measured on macOS 27.3). This one matched `netstat -ib`.
+    static func readCounters(index: Int32) -> InterfaceCounters? {
+        // The 0 is NETLINK_GENERIC.
+        var mib: [Int32] = [CTL_NET, PF_LINK, 0, IFMIB_IFDATA, index, IFDATA_GENERAL]
+        var data = ifmibdata()
+        var size = MemoryLayout<ifmibdata>.size
+        guard sysctl(&mib, u_int(mib.count), &data, &size, nil, 0) == 0 else { return nil }
+        return InterfaceCounters(rxBytes: data.ifmd_data.ifi_ibytes, txBytes: data.ifmd_data.ifi_obytes)
+    }
+
     func sample() -> NetworkSpeed {
         let snapshot = readSnapshot()
         if let snapshot {
@@ -71,16 +85,15 @@ final class NetworkMonitor {
                 family: Int32(address.pointee.sa_family)
             )
 
-            guard counted, let rawData = ifa.ifa_data else {
-                cursor = ifa.ifa_next
-                continue
+            // An interface whose counters cannot be read is left out, so it
+            // only sets a new baseline later. No fallback to the 32-bit
+            // `ifa_data`: mixing the two would show up as a spike.
+            if counted {
+                let index = address.withMemoryRebound(to: sockaddr_dl.self, capacity: 1) {
+                    Int32($0.pointee.sdl_index)
+                }
+                counters[interfaceName] = Self.readCounters(index: index)
             }
-
-            let data = rawData.assumingMemoryBound(to: if_data.self).pointee
-            counters[interfaceName] = InterfaceCounters(
-                rxBytes: UInt64(data.ifi_ibytes),
-                txBytes: UInt64(data.ifi_obytes)
-            )
 
             cursor = ifa.ifa_next
         }

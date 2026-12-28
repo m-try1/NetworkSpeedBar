@@ -18,8 +18,8 @@ struct SpeedSnapshot {
 /// Differences are taken per interface, never between the sums:
 /// - an interface seen for the first time (or again after being away) only
 ///   sets its baseline, so its whole count does not show up as one spike;
-/// - a counter that got smaller (32-bit wrap or a reset; they look the same)
-///   counts as 0 for that sample. A wrap therefore loses one sample.
+/// - a counter that got smaller (reset, or the interface was recreated)
+///   counts as 0 for that sample.
 struct SpeedCalculator {
     /// Samples closer together than this are ignored: counters move in
     /// bursts, and dividing a burst by a few microseconds gives a huge speed.
