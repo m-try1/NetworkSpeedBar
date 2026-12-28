@@ -56,6 +56,7 @@ final class ProcessTrafficSampler {
     private var readSource: DispatchSourceRead?
     private var parser = NettopStreamParser()
     private var previousSample: [NettopParser.Row]?
+    private var previousSampleTime: TimeInterval = 0
     private var quietTimer: DispatchWorkItem?
     private var samplesThisLaunch = 0
     private var usePreferredArguments = true
@@ -219,9 +220,15 @@ final class ProcessTrafficSampler {
 
     private func handle(_ sample: [NettopParser.Row]) {
         samplesThisLaunch += 1
-        defer { previousSample = sample }
+        let now = monotonicSeconds()
+        // nettop can stall (sleep): the next sample then covers the whole gap.
+        let interval = max(now - previousSampleTime, Self.sampleSeconds)
+        defer {
+            previousSample = sample
+            previousSampleTime = now
+        }
         guard let previousSample else { return } // first sample: totals only
-        report(NettopParser.rates(from: previousSample, to: sample, fallbackInterval: Self.sampleSeconds))
+        report(NettopParser.rates(from: previousSample, to: sample, fallbackInterval: interval))
     }
 
     private func report(_ traffic: [ProcessTraffic]?) {

@@ -2,12 +2,6 @@ import CoreWLAN
 import Darwin
 import Foundation
 
-struct NetworkTotals {
-    let rxBytes: UInt64
-    let txBytes: UInt64
-    let activeInterfaces: [String]
-}
-
 struct NetworkSpeed {
     let rxBytesPerSecond: UInt64
     let txBytesPerSecond: UInt64
@@ -16,67 +10,49 @@ struct NetworkSpeed {
     let totalTxBytes: UInt64
 }
 
+/// Seconds since boot, including time asleep, unaffected by clock changes.
+func monotonicSeconds() -> TimeInterval {
+    TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000
+}
+
 final class NetworkMonitor {
-    private var lastSnapshot: SpeedSnapshot?
-    private var accumulatedRxBytes: UInt64 = 0
-    private var accumulatedTxBytes: UInt64 = 0
+    private var calculator = SpeedCalculator()
+
+    /// Whether an entry of `getifaddrs` is counted: the link-layer entry of
+    /// an interface that is up, running and not loopback.
+    static func isCounted(name: String, flags: Int32, family: Int32) -> Bool {
+        let isLoopback = (flags & IFF_LOOPBACK) != 0 || name.hasPrefix("lo")
+        let isUp = (flags & IFF_UP) != 0
+        let isRunning = (flags & IFF_RUNNING) != 0
+        return family == AF_LINK && !isLoopback && isUp && isRunning
+    }
 
     func sample() -> NetworkSpeed {
-        let totals = readNetworkTotals()
-        let now = Date()
-        let currentSnapshot = SpeedSnapshot(
-            rxBytes: totals.rxBytes,
-            txBytes: totals.txBytes,
-            timestamp: now
-        )
-
-        defer { lastSnapshot = currentSnapshot }
-
-        guard let lastSnapshot else {
-            return NetworkSpeed(
-                rxBytesPerSecond: 0,
-                txBytesPerSecond: 0,
-                activeInterfaces: totals.activeInterfaces,
-                totalRxBytes: accumulatedRxBytes,
-                totalTxBytes: accumulatedTxBytes
-            )
+        let snapshot = readSnapshot()
+        if let snapshot {
+            calculator.add(snapshot)
         }
 
-        let interval = max(now.timeIntervalSince(lastSnapshot.timestamp), 0.001)
-        let rxDelta = totals.rxBytes >= lastSnapshot.rxBytes ? totals.rxBytes - lastSnapshot.rxBytes : 0
-        let txDelta = totals.txBytes >= lastSnapshot.txBytes ? totals.txBytes - lastSnapshot.txBytes : 0
-
-        accumulatedRxBytes &+= rxDelta
-        accumulatedTxBytes &+= txDelta
-
+        // A failed read keeps the old baseline and shows 0.
         return NetworkSpeed(
-            rxBytesPerSecond: UInt64(Double(rxDelta) / interval),
-            txBytesPerSecond: UInt64(Double(txDelta) / interval),
-            activeInterfaces: totals.activeInterfaces,
-            totalRxBytes: accumulatedRxBytes,
-            totalTxBytes: accumulatedTxBytes
+            rxBytesPerSecond: snapshot == nil ? 0 : calculator.rxBytesPerSecond,
+            txBytesPerSecond: snapshot == nil ? 0 : calculator.txBytesPerSecond,
+            activeInterfaces: snapshot?.counters.keys.sorted() ?? [],
+            totalRxBytes: calculator.totalRxBytes,
+            totalTxBytes: calculator.totalTxBytes
         )
     }
 
     func resetStatistics() {
-        let totals = readNetworkTotals()
-        lastSnapshot = SpeedSnapshot(
-            rxBytes: totals.rxBytes,
-            txBytes: totals.txBytes,
-            timestamp: Date()
-        )
-        accumulatedRxBytes = 0
-        accumulatedTxBytes = 0
+        calculator.reset(to: readSnapshot())
     }
 
-    private func readNetworkTotals() -> NetworkTotals {
-        var totalRx: UInt64 = 0
-        var totalTx: UInt64 = 0
-        var interfaces = Set<String>()
+    private func readSnapshot() -> SpeedSnapshot? {
+        var counters: [String: InterfaceCounters] = [:]
 
         var ifaddrPointer: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddrPointer) == 0, let firstAddress = ifaddrPointer else {
-            return NetworkTotals(rxBytes: 0, txBytes: 0, activeInterfaces: [])
+            return nil
         }
         defer { freeifaddrs(ifaddrPointer) }
 
@@ -89,35 +65,26 @@ final class NetworkMonitor {
             }
 
             let interfaceName = String(cString: ifa.ifa_name)
-            let flags = Int32(ifa.ifa_flags)
+            let counted = Self.isCounted(
+                name: interfaceName,
+                flags: Int32(bitPattern: ifa.ifa_flags),
+                family: Int32(address.pointee.sa_family)
+            )
 
-            let isLinkLayer = address.pointee.sa_family == UInt8(AF_LINK)
-            let isLoopback = (flags & IFF_LOOPBACK) != 0 || interfaceName.hasPrefix("lo")
-            let isUp = (flags & IFF_UP) != 0
-            let isRunning = (flags & IFF_RUNNING) != 0
-
-            guard isLinkLayer, !isLoopback, isUp, isRunning else {
-                cursor = ifa.ifa_next
-                continue
-            }
-
-            guard let rawData = ifa.ifa_data else {
+            guard counted, let rawData = ifa.ifa_data else {
                 cursor = ifa.ifa_next
                 continue
             }
 
             let data = rawData.assumingMemoryBound(to: if_data.self).pointee
-            totalRx &+= UInt64(data.ifi_ibytes)
-            totalTx &+= UInt64(data.ifi_obytes)
-            interfaces.insert(interfaceName)
+            counters[interfaceName] = InterfaceCounters(
+                rxBytes: UInt64(data.ifi_ibytes),
+                txBytes: UInt64(data.ifi_obytes)
+            )
 
             cursor = ifa.ifa_next
         }
 
-        return NetworkTotals(
-            rxBytes: totalRx,
-            txBytes: totalTx,
-            activeInterfaces: interfaces.sorted()
-        )
+        return SpeedSnapshot(counters: counters, timestamp: monotonicSeconds())
     }
 }
