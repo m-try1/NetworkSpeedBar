@@ -107,7 +107,7 @@ enum LoginItem {
             case .enabled:
                 try service.unregister()
             case .requiresApproval:
-                SMAppService.openSystemSettingsLoginItems()
+                try resolvePendingApproval(service)
             default:
                 do {
                     try service.register()
@@ -126,6 +126,26 @@ enum LoginItem {
             let alert = NSAlert(error: error)
             alert.messageText = "无法更改开机自启动"
             alert.runModal()
+        }
+    }
+
+    /// Without this the only way out of `.requiresApproval` would be to
+    /// approve the item.
+    private static func resolvePendingApproval(_ service: SMAppService) throws {
+        let alert = NSAlert()
+        alert.messageText = "开机自启动正在等待批准"
+        alert.informativeText = "可以在「系统设置 → 登录项」中批准，或在这里取消开机自启动。"
+        alert.addButton(withTitle: "打开系统设置")
+        alert.addButton(withTitle: "取消开机自启动")
+        alert.addButton(withTitle: "关闭")
+        NSApp.activate(ignoringOtherApps: true)
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            SMAppService.openSystemSettingsLoginItems()
+        case .alertSecondButtonReturn:
+            try service.unregister()
+        default:
+            break
         }
     }
 }

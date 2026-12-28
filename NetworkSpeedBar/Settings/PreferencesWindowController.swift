@@ -125,6 +125,7 @@ final class PreferencesWindowController: NSWindowController {
 
     @objc
     private func launchAtLoginChanged(_ sender: NSButton) {
+        refreshLoginItem() // undo AppKit's own flip while an alert is up
         LoginItem.toggle()
         refreshLoginItem()
     }
