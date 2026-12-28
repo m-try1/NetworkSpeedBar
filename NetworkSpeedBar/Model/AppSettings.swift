@@ -109,7 +109,13 @@ enum LoginItem {
             case .requiresApproval:
                 SMAppService.openSystemSettingsLoginItems()
             default:
-                try service.register()
+                do {
+                    try service.register()
+                } catch {
+                    // register() can throw and still leave the item waiting
+                    // for approval; that is handled below, not an error.
+                    guard service.status == .requiresApproval else { throw error }
+                }
                 if service.status == .requiresApproval {
                     SMAppService.openSystemSettingsLoginItems()
                 }
