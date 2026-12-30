@@ -5,7 +5,6 @@ import Foundation
 struct NetworkSpeed {
     let rxBytesPerSecond: UInt64
     let txBytesPerSecond: UInt64
-    let activeInterfaces: [String]
     let totalRxBytes: UInt64
     let totalTxBytes: UInt64
 }
@@ -51,7 +50,6 @@ final class NetworkMonitor {
         return NetworkSpeed(
             rxBytesPerSecond: snapshot == nil ? 0 : calculator.rxBytesPerSecond,
             txBytesPerSecond: snapshot == nil ? 0 : calculator.txBytesPerSecond,
-            activeInterfaces: snapshot?.counters.keys.sorted() ?? [],
             totalRxBytes: calculator.totalRxBytes,
             totalTxBytes: calculator.totalTxBytes
         )

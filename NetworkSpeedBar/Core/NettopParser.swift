@@ -35,46 +35,6 @@ enum NettopParser {
         let bytesOut: UInt64
     }
 
-    /// Splits the output into samples. A sample starts at a header line, or
-    /// when a pid shows up a second time (in case nettop prints the header
-    /// only once).
-    static func parseSamples(_ text: String) -> [[Row]] {
-        var samples: [[Row]] = []
-        var current: [Row] = []
-        var seenPids = Set<Int32>()
-        var bytesOutFirst = false
-
-        func flush() {
-            if !current.isEmpty {
-                samples.append(current)
-            }
-            current = []
-            seenPids = []
-        }
-
-        for rawLine in text.split(whereSeparator: { $0.isNewline }) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty { continue }
-            if isHeader(line) {
-                flush()
-                let columns = line.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-                if let inIndex = columns.firstIndex(of: "bytes_in"),
-                   let outIndex = columns.firstIndex(of: "bytes_out") {
-                    bytesOutFirst = outIndex < inIndex
-                }
-                continue
-            }
-            guard let row = parseRow(line, bytesOutFirst: bytesOutFirst) else { continue }
-            if seenPids.contains(row.pid) {
-                flush()
-            }
-            seenPids.insert(row.pid)
-            current.append(row)
-        }
-        flush()
-        return samples
-    }
-
     static func parseRow(_ line: String, bytesOutFirst: Bool = false) -> Row? {
         var fields = line.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
         while let last = fields.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
