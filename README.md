@@ -23,7 +23,7 @@
 - **Real-time speed** — Upload and download rates, refreshed every 2 s by default (0.5–5 s)
 - **Always visible** — Lives in the menu bar, no Dock icon, no windows
 - **Smart units** — Auto-selects the most readable unit: `B/s` → `KB/s` → `MB/s` → `GB/s`
-- **All interfaces** — Covers Wi-Fi, Ethernet, VPN and more simultaneously
+- **All physical interfaces** — Adds up Wi-Fi, Ethernet and USB tethering (`en*`); VPN and proxy tunnels are left out, so their traffic is not counted twice
 - **Session stats** — Tracks cumulative upload/download since last reset
 - **1-hour chart** — The menu draws the last hour of total upload/download speed (one point per 10 s, about 3 KB of memory, nothing drawn while the menu is closed)
 - **Per-process speed** — While the menu is open, lists the processes using the network, download first, averaged over the last 3 samples; sampling stops when the menu closes
@@ -106,7 +106,7 @@ Settings persist across launches via `UserDefaults` (launch at login is kept by 
 
 ## ⚙️ How It Works
 
-Every tick, `NetworkMonitor` lists the active, non-loopback link-layer interfaces with `getifaddrs` and reads their 64-bit byte counters from the interface MIB (`sysctl`, `IFMIB_IFDATA`). Deltas are taken per interface against the previous snapshot (a new interface only sets a baseline, a smaller counter counts as 0), summed, and divided by the elapsed time to give bytes/second. Session totals are tracked separately for the menu display.
+Every tick, `NetworkMonitor` lists the active physical interfaces (`en*`) with `getifaddrs` and reads their 64-bit byte counters from the interface MIB (`sysctl`, `IFMIB_IFDATA`). Deltas are taken per interface against the previous snapshot (a new interface only sets a baseline, a smaller counter counts as 0), summed, and divided by the elapsed time to give bytes/second. Session totals are tracked separately for the menu display.
 
 While the menu is open, `ProcessTrafficSampler` runs one system `nettop -P -L 0 -s 1 -x -J bytes_in,bytes_out -t external` (a sample every second, read through a pseudo-terminal so it is not held in a pipe buffer) and `NettopParser` turns the difference between consecutive samples into per-process speeds. nettop's cost is in the ongoing sampling (about 142% CPU at `-s 1`, measured Dec 2026), so it runs only while the menu is open and is stopped as soon as the menu closes. It is also stopped when the app quits, including on kill or crash. With a proxy such as Surge, most traffic is counted under the proxy process.
 

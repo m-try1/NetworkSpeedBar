@@ -29,9 +29,10 @@ import Testing
 @Test func interfaceFilter() {
     let live = IFF_UP | IFF_RUNNING
     #expect(NetworkMonitor.isCounted(name: "en0", flags: live, family: AF_LINK))
-    #expect(NetworkMonitor.isCounted(name: "utun3", flags: live, family: AF_LINK))
-    #expect(!NetworkMonitor.isCounted(name: "lo0", flags: live, family: AF_LINK))
-    #expect(!NetworkMonitor.isCounted(name: "x0", flags: live | IFF_LOOPBACK, family: AF_LINK))
+    #expect(NetworkMonitor.isCounted(name: "en15", flags: live, family: AF_LINK))
+    for name in ["utun3", "ppp0", "ipsec0", "bridge0", "awdl0", "lo0"] {
+        #expect(!NetworkMonitor.isCounted(name: name, flags: live, family: AF_LINK))
+    }
     #expect(!NetworkMonitor.isCounted(name: "en0", flags: live, family: AF_INET))
     #expect(!NetworkMonitor.isCounted(name: "en0", flags: IFF_UP, family: AF_LINK))
     #expect(!NetworkMonitor.isCounted(name: "en0", flags: IFF_RUNNING, family: AF_LINK))

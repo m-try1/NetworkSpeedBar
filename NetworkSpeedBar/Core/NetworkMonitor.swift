@@ -18,12 +18,15 @@ final class NetworkMonitor {
     private var calculator = SpeedCalculator()
 
     /// Whether an entry of `getifaddrs` is counted: the link-layer entry of
-    /// an interface that is up, running and not loopback.
+    /// a physical interface (`en*`: Wi-Fi, Ethernet, USB tethering) that is up
+    /// and running. Tunnels (`utun*`, `ppp*`, …) are left out, because what
+    /// goes through them also crosses a physical interface and would be
+    /// counted twice; bridges are left out for the same reason.
     static func isCounted(name: String, flags: Int32, family: Int32) -> Bool {
-        let isLoopback = (flags & IFF_LOOPBACK) != 0 || name.hasPrefix("lo")
+        let isPhysical = name.hasPrefix("en")
         let isUp = (flags & IFF_UP) != 0
         let isRunning = (flags & IFF_RUNNING) != 0
-        return family == AF_LINK && !isLoopback && isUp && isRunning
+        return family == AF_LINK && isPhysical && isUp && isRunning
     }
 
     /// The 64-bit byte counters of one interface, from the interface MIB.
