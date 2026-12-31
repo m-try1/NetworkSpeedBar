@@ -167,7 +167,9 @@ final class StatusBarController: NSObject {
         let title = NSMutableAttributedString(string: text, attributes: [
             .font: NSFont.monospacedSystemFont(ofSize: 8, weight: .regular),
             .paragraphStyle: paragraph,
-            .baselineOffset: -1
+            // Centers the two lines in the button: measured on macOS 27.3,
+            // where -1 drew them 2.5 pt too high.
+            .baselineOffset: -3.5
         ])
         colorStyle.colorArrows(in: title)
         button.attributedTitle = title
