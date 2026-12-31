@@ -69,8 +69,8 @@ Or use Xcode: `open NetworkSpeedBar.xcodeproj`, select the `NetworkSpeedBar` tar
 The status item shows two rows in a monospaced font:
 
 ```
-↑ 1.24 MB/s
-↓ 3.87 MB/s
+↑ 1.2 MB/s
+↓ 3.9 MB/s
 ```
 
 ### Menu

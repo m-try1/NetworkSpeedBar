@@ -8,13 +8,14 @@ import Testing
     #expect(SpeedFormatter.formatSpeed(0) == "0 B/s")
     #expect(SpeedFormatter.formatSpeed(1_023) == "1023 B/s")
     #expect(SpeedFormatter.formatSpeed(1_024) == "1.0 KB/s")
-    #expect(SpeedFormatter.formatSpeed(1_048_576) == "1.00 MB/s")
-    #expect(SpeedFormatter.formatSpeed(1_073_741_824) == "1.00 GB/s")
+    #expect(SpeedFormatter.formatSpeed(1_048_576) == "1.0 MB/s")
+    #expect(SpeedFormatter.formatSpeed(1_073_741_824) == "1.0 GB/s")
 }
 
 @Test func fixedSpeedUnits() {
     #expect(SpeedFormatter.formatSpeed(512, preference: .kilobytes) == "0.5 KB/s")
-    #expect(SpeedFormatter.formatSpeed(524_288, preference: .megabytes) == "0.50 MB/s")
+    #expect(SpeedFormatter.formatSpeed(524_288, preference: .megabytes) == "0.5 MB/s")
+    #expect(SpeedFormatter.formatSpeed(0, preference: .megabytes) == "0.0 MB/s")
 }
 
 @Test func byteTotals() {

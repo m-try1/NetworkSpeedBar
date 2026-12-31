@@ -69,8 +69,8 @@ open build/NetworkSpeedBar.app
 状态栏以等宽字体分两行显示：
 
 ```
-↑ 1.24 MB/s
-↓ 3.87 MB/s
+↑ 1.2 MB/s
+↓ 3.9 MB/s
 ```
 
 ### 菜单
